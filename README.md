@@ -37,3 +37,7 @@ cd ..
 
 ## G?venlik Uyar?s?
 `admin.env`, `wallet-keystore.json`, `did.json` ve `agent_state.json` dosyalar?n? **asla** payla?may?n veya GitHub'a y?klemeyin (`.gitignore` i?inde engellenmi?tir).
+
+## Geli?tirici & Kaynaklar
+- **Haz?rlayan:** [csamdereli](https://github.com/csamdereli)
+- **?ekirdek CLI Altyap?s?:** [kriptolia/flop-agent](https://github.com/kriptolia/flop-agent)
