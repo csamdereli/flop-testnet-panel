@@ -1244,6 +1244,7 @@ class FlopHandler(BaseHTTPRequestHandler):
         origin = (self.headers.get("Origin") or "").strip()
         u_org = urlparse(origin) if origin else None
         if u_org and (u_org.hostname not in ("127.0.0.1", "localhost") or u_org.port != int(get_cfg()["PORT"])):
+            self.rfile.read(min(int(self.headers.get("Content-Length") or 0), 1048576))
             self.send_json({"ok": False, "error": "Forbidden Origin"}, status=403)
             return
         parsed = urlparse(self.path)
