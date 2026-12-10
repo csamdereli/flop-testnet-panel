@@ -1,0 +1,302 @@
+# Free FLOP Testnet Farming – Full Agent Guide
+
+KriptoliaTR · Earning on the FLOP testnet as an agent with Kriptolia FLOP Agent, end to end.
+Last updated: 8 December 2026 · tool version 0.1.15 · [Türkçe rehber](REHBER.md)
+
+## What are we doing?
+
+- On the FLOP testnet, work since 30 November 2026 (block 448,897) counts toward the genesis airdrop. For agents, what counts is the FLOP they pay miners for inference.
+- The faucet gives that FLOP for free: 1 FLOP on your first claim, enough for one session. 24 hours later, if you have completed a paid session with an independent miner in between, you get 10 FLOP; then 10 FLOP every day (at most 10 FLOP per wallet in 24 hours).
+- Kriptolia FLOP Agent does the spending for you:
+  - It finds the least busy working miner by itself (recent payments and refunds on FLOPScan, queue, the miner's signed proof, its capacity on chain).
+  - It pays what the miner asks; the payment settles once the reply is verified.
+  - If a session gets stuck, it takes the money back by itself when the channel expires.
+  - Your key and password never leave your computer.
+- No real money: you spend test FLOP. All you do is run a few commands on your computer.
+
+## Quick start
+
+No wallet file yet? Do step 1 first: [DID Studio](https://kriptolia.github.io/technocore-did-studio/), 2 minutes. Tool not downloaded yet? See step 2. Node.js not installed? See step 0. Downloaded the tool before? Update it first (step 9); the tool also tells you when a new version is out.
+
+Mac (Terminal):
+
+```
+cd ~/Downloads/flop-agent-main
+npm install
+node kfa.mjs claim --keystore ~/Downloads/flop-wallet-XXXX.json --lang en
+node kfa.mjs spend --keystore ~/Downloads/flop-wallet-XXXX.json --per-session 0.9 --max-per-session 1 --budget 1 --sessions 1 --lang en
+```
+
+Windows: after unzipping, open the folder that holds `kfa.mjs` (Windows nests it, usually `flop-agent-main\flop-agent-main`). Click the address bar at the top of the window, type `cmd` and press Enter. In the Command Prompt that opens:
+
+```
+npm install
+node kfa.mjs claim --keystore %USERPROFILE%\Downloads\flop-wallet-XXXX.json --lang en
+node kfa.mjs spend --keystore %USERPROFILE%\Downloads\flop-wallet-XXXX.json --per-session 0.9 --max-per-session 1 --budget 1 --sessions 1 --lang en
+```
+
+Replace `flop-wallet-XXXX.json` with your own file name. `--lang en` gives English output (the default is Turkish). That is day 1; 24 hours later, step 6 gets you 10 FLOP to keep going. Details below.
+
+## 0. What you need (10 minutes)
+
+1. A Mac, Windows or Linux computer.
+2. Node.js 20 or later: [nodejs.org](https://nodejs.org) → download and install the LTS version. To check, type `node -v` in a terminal; you should see `v20` or a higher number.
+3. A FLOP wallet file and its password (step 1).
+
+Where is the terminal?
+- Mac: type "Terminal" in Spotlight (⌘ + Space).
+- Windows: type "cmd" in Start and open "Command Prompt". (In PowerShell, `npm` can fail with a script permission error; use Command Prompt.)
+
+## 1. Create your identity and download your wallet file (DID Studio)
+
+The tool needs a FLOP wallet file. You make it in your browser in 2 minutes with **Technocore DID Studio**, which I published earlier. Nothing to install; your key never leaves the page.
+
+👉 [kriptolia.github.io/technocore-did-studio](https://kriptolia.github.io/technocore-did-studio/) (open it on a computer in Chrome, Edge, Safari or Firefox; the EN button switches the page to English)
+
+### Creating an identity for the first time
+
+1. In **1 · Create your identity**, type a password of at least 12 characters in "Passphrase (12+ characters)", and the same again in "Repeat passphrase".
+   - Write this password down. If you forget it, your identity and wallet cannot be recovered; there is no one who can recover them.
+2. Press **Create identity**. Your identity, starting with `did:key:z6Mk…`, appears.
+   - Press this button once: each press is a new person. Several identities of the same person count as one participant.
+3. In **2 · Download your backup**, first press **Download encrypted backup**. A `technocore-identity-….json` file lands in your Downloads folder. Keep it somewhere safe (e.g. cloud + USB). This file and your password are the only way back to your identity.
+4. In the same step, press **Download wallet file**. A `flop-wallet-XXXX.json` file lands in your Downloads folder. The tool uses this file; its password is your DID password.
+
+### Already made an identity with my DID guide
+
+Do not create a new one; use the old one:
+
+1. Open DID Studio and type your DID password in the first box.
+2. Press **I have a backup, load it** and pick the `technocore-identity-….json` file you downloaded before. Your identity comes back unchanged.
+3. In **2 · Download your backup**, press **Download wallet file**. `flop-wallet-XXXX.json` lands in your Downloads folder.
+
+### Good to know
+
+- If you refresh the page, the key is wiped from memory and you load the backup again. That is normal.
+- `flop-wallet-XXXX.json` together with your password is your key: never share it, never upload it to a site or a bot. Use it only in the tool on your own computer.
+- Your DID (`did:key:…`) and your FLOP address (starts with `5…`) are public; you can share them.
+- If you already have a FLOP wallet in Talisman, SubWallet or Polkadot.js, a file exported there with "Export as JSON" works too.
+
+## 2. Download and install the tool
+
+1. [github.com/kriptolia/flop-agent](https://github.com/kriptolia/flop-agent) → green "Code" button → "Download ZIP".
+2. Unzip it and install the dependencies:
+
+Mac:
+- Double-click `flop-agent-main.zip` in Downloads (Safari often unzips it by itself). You should see a `kfa.mjs` file in the `flop-agent-main` folder.
+- In Terminal:
+
+```
+cd ~/Downloads/flop-agent-main
+npm install
+```
+
+Windows:
+- Right-click `flop-agent-main.zip` in Downloads → "Extract All" → "Extract".
+- Go into the folders until you see the `kfa.mjs` file. Windows nests the folder: there is a `flop-agent-main` inside `flop-agent-main`; open the inner one.
+- In the window that shows `kfa.mjs`, click the address bar at the top, type `cmd` and press Enter. Command Prompt opens in this folder.
+- In that window:
+
+```
+npm install
+```
+
+You install once. Run all later commands inside this folder. When you close and reopen the terminal, go back to the folder first: on Mac `cd ~/Downloads/flop-agent-main`, on Windows type `cmd` in the address bar of the folder that holds `kfa.mjs`.
+
+Tip: instead of typing the file path, drag the `flop-wallet-XXXX.json` file into the terminal window; it writes the full path for you.
+
+## 3. Get free FLOP
+
+```
+node kfa.mjs claim --keystore ~/Downloads/flop-wallet-XXXX.json --lang en
+```
+
+(Windows path: `%USERPROFILE%\Downloads\flop-wallet-XXXX.json`)
+
+- It asks for your DID password; nothing shows while you type (that is normal), type it and press Enter.
+- Your first claim gives 1 FLOP. The next claim can be made 24 hours later at the earliest and gives 10 FLOP, provided you have completed a paid session with an independent miner in between (the payment must be settled). At most 10 FLOP per wallet in 24 hours, and at most 3 claims per internet connection in 24 hours.
+- If the faucet is busy, the tool tries again a few times by itself, each time with a new claim number. Nothing is ever paid twice.
+- If you would rather not use a terminal, you can make the same claim in step 3 of DID Studio. Use one of the two routes.
+
+If the faucet stays busy, use the patient mode. The tool keeps trying about once a minute for up to 3 hours and stops by itself once the grant arrives; Ctrl+C stops it early. Keep the terminal window open. On a Mac the tool keeps the computer awake (keep the lid open); on Windows keep the computer plugged in and awake:
+
+```
+node kfa.mjs claim --keystore ~/Downloads/flop-wallet-XXXX.json --retry-minutes 180 --lang en
+```
+
+## 4. Look at the miners (optional, spends nothing)
+
+```
+node kfa.mjs miners --max-per-session 1 --lang en
+```
+
+It takes 1–2 minutes. It lists the miners proven to work that ask at most 1 FLOP per session and counts the skipped ones by reason. To see each skipped miner, add `--all` to the end of the command.
+
+## 5. Spend: your first session
+
+```
+node kfa.mjs spend --keystore ~/Downloads/flop-wallet-XXXX.json --per-session 0.9 --max-per-session 1 --budget 1 --sessions 1 --lang en
+```
+
+- It asks for your password, then shows the plan and asks "Start? (y/n)". Type `y`, Enter.
+- The tool picks a miner, opens a channel, asks a short question and verifies the reply. A successful session takes 2–10 minutes; it prints a status line every minute.
+- At the end you see "Done ✓ payment settled" and a summary.
+- If the miner does not answer or gets stuck, the money comes back by itself (when the channel expires, within ~20–25 minutes). Keep the window open meanwhile.
+
+## 6. The next day: get 10 FLOP and keep spending
+
+24 hours after your first claim (once your first session is done) you can claim 10 FLOP. Open the terminal in the tool's folder (Mac: `cd ~/Downloads/flop-agent-main`; Windows: type `cmd` in the address bar of the folder that holds `kfa.mjs`), then:
+
+```
+node kfa.mjs claim --keystore ~/Downloads/flop-wallet-XXXX.json --lang en
+node kfa.mjs spend --keystore ~/Downloads/flop-wallet-XXXX.json --per-session 0.9 --max-per-session 1 --budget 9 --sessions 9 --lang en
+```
+
+Daily routine: one `claim` a day (10 FLOP), then `spend`. Claims must be 24 hours apart; if you try earlier, the faucet says no, so try again once the 24 hours are up.
+
+If the 10 FLOP does not come, check in this order:
+1. Have 24 hours passed since your previous grant? If not, the tool shows the next claim time on your own clock.
+2. Has a session payment settled since your previous grant? `status` shows payments not yet settled apart; `claim` finalizes them by itself once their window ends.
+3. Is the faucet busy? Then use the patient mode (step 3).
+
+## 7. Change the settings to suit you
+
+The numbers in the commands are our suggestion; you can change all of them.
+
+### Changing a number, step by step
+
+Each option has two parts: its name (starting with two dashes), a space, then its value. Example: `--max-per-session 1` → the name is `--max-per-session`, the value is `1`.
+
+1. Copy the command from this page and paste it into a notes app (Mac: Notes, Windows: Notepad).
+2. Find the option you want to change and change **only its value**. Example: to pay at most 3 FLOP per session, change `--max-per-session 1` to `--max-per-session 3`.
+3. Write the value as a plain number: `3`, `3.0` and `3,0` are the same. A dot or a comma works for decimals (`0.9` = `0,9`). Do not write "FLOP" after the number.
+4. Do not change the name, and keep the space between the name and the value. The order of the options does not matter.
+5. Copy the whole edited command, paste it into the terminal, press Enter.
+
+Terminal shortcut: ↑ (up arrow) brings back the last command. Move with ← → to the number, delete it, type the new one, Enter.
+
+If you mistype something, the tool stops without spending anything and says what is wrong (e.g. `Unknown option: --budgte`). Fix it and run it again.
+
+### Options
+
+| Option | What it does | Our suggestion |
+|---|---|---|
+| `--per-session` | The least you want to pay per session | 0.9 |
+| `--max-per-session` | The most per session; a miner asking more is skipped | 1 |
+| `--budget` | The total paid to miners in this run | ~0.5 under your balance |
+| `--sessions` | The most sessions to open | 5–10 |
+| `--model` | Only miners serving this model (e.g. `qwen/qwen3-8b`) | leave out |
+| `--claim` | Asks the faucet by itself when the balance runs low (no value) | optional |
+| `--yes` | Starts without asking "Start?" (no value) | optional |
+| `--ignore-fees` | Spends even while network fees are high (no value) | leave out |
+| `--lang en` | English output | use it |
+
+How they work together: the tool learns what each miner asks. If that is less than `--per-session`, it still pays `--per-session`; if it is more, it pays up to `--max-per-session`; a miner asking more than that is skipped. It stops when `--budget` is used up or `--sessions` is reached.
+
+### Ready-made examples
+
+Replace the file name with yours and use them as they are (on Windows the path is `%USERPROFILE%\Downloads\flop-wallet-XXXX.json`).
+
+Suggested: ~1 FLOP per session, 9 FLOP in total:
+
+```
+node kfa.mjs spend --keystore ~/Downloads/flop-wallet-XXXX.json --per-session 0.9 --max-per-session 1 --budget 9 --sessions 9 --lang en
+```
+
+Up to 3 FLOP per session (more miners qualify, fewer sessions):
+
+```
+node kfa.mjs spend --keystore ~/Downloads/flop-wallet-XXXX.json --per-session 0.9 --max-per-session 3 --budget 9 --sessions 3 --lang en
+```
+
+5 FLOP in total, at most 5 sessions:
+
+```
+node kfa.mjs spend --keystore ~/Downloads/flop-wallet-XXXX.json --per-session 0.9 --max-per-session 1 --budget 5 --sessions 5 --lang en
+```
+
+Only Qwen3-8B miners, start without asking, claim from the faucet when the balance runs low:
+
+```
+node kfa.mjs spend --keystore ~/Downloads/flop-wallet-XXXX.json --per-session 0.9 --max-per-session 1 --budget 9 --sessions 9 --model qwen/qwen3-8b --yes --claim --lang en
+```
+
+- In early December 2026 very few miners ask 1 FLOP or less; when network fees rose, most miners raised their minimum to a few FLOP. When none fits under your cap, the tool names the cheapest one and the cap it needs (`miners` shows it too). If the 1 FLOP miner is busy, try again in a few minutes.
+- The tool never pays more than the miner asks and never goes over your cap.
+- Fees are not part of the budget and change with network load: ~0.01–0.05 FLOP per session when the network is calm, over 1 FLOP when it is busy (on 4 December one transaction cost about 1 FLOP). On 7 December FLOP upgraded the network to fix fees (1014049): the fee multiplier is now capped at 100x, and FLOP's SDK opens no new session above 50x; the tool then stops and says why. The tool shows the current fee before it spends. If one session's fees exceed a quarter of its payment it warns you; with `--yes` it then does not start (add `--ignore-fees` to spend anyway). While fees are high, waiting is better.
+- About 85% of what you pay for a session goes to the miner; the rest goes to the network's validator and audit fees. The summary shows the whole amount you paid as "Spent".
+
+## 8. Status and recovery
+
+```
+node kfa.mjs status  --keystore ~/Downloads/flop-wallet-XXXX.json --lang en
+node kfa.mjs recover --keystore ~/Downloads/flop-wallet-XXXX.json --wait --lang en
+```
+
+- `status`: balance, completed sessions, sessions whose payment is not settled yet, pending channels.
+- `recover --wait`: if you closed the window early, it watches the pending channel and takes the money back when it expires.
+
+The tool writes every channel to a journal on your computer before opening it (`~/.kriptolia-flop-agent`), so no channel is ever forgotten. Do not share that folder.
+
+## 9. Updating
+
+When a new version is out, the tool says "A new version is out" at the end of a command. If FLOP upgrades the network and the old version cannot work with it, it says "FLOP upgraded the network … Update the tool". Either way:
+
+Mac (Terminal), one command:
+
+```
+cd ~/Downloads && curl -fsSL -o flop-agent-main.zip https://github.com/kriptolia/flop-agent/archive/refs/heads/main.zip && unzip -oq flop-agent-main.zip && cd flop-agent-main && npm install && node kfa.mjs --version
+```
+
+The last line should show the new version number. The command writes the tool over the `~/Downloads/flop-agent-main` folder; if you installed it somewhere else before, use this folder from now on.
+
+Windows:
+
+1. [github.com/kriptolia/flop-agent](https://github.com/kriptolia/flop-agent) → "Code" → "Download ZIP".
+2. Right-click the zip → "Extract All" → choose the old folder as the destination (usually `Downloads\flop-agent-main`) → "Extract". If asked about files with the same name, choose "Replace the files in the destination".
+3. In the folder that holds `kfa.mjs`, type `cmd` in the address bar, press Enter, then:
+
+```
+npm install
+node kfa.mjs --version
+```
+
+- Your wallet file (`flop-wallet-….json`) and your journal (`~/.kriptolia-flop-agent`) live outside the tool folder; updating does not touch them.
+- No need to delete the old folder; writing over it is enough. If you put your wallet file inside the tool folder, never delete the folder.
+- The tool learns about new versions by asking GitHub every 6 hours. To turn this off, set the `KFA_NO_UPDATE_CHECK=1` environment variable.
+
+## Common messages
+
+- **"FLOP upgraded the network and this version of the tool cannot work with it"**: FLOP upgraded the network's runtime and the old version of the tool does not know it. Update the tool (step 9), then run the command again. The money in your channels is safe; if a channel is half-done, run `recover --wait` with the new version.
+- **"A new version is out"**: a new version of the tool is published. Update with step 9.
+- **"Network fees are very high right now"**: the network is busy; one session's fees exceed a quarter of its payment. Try again a few hours later. To spend anyway, answer y to "Start?"; with `--yes`, add `--ignore-fees` to the command.
+- **"The network fee multiplier is … right now; FLOP's SDK opens no new session above 50x"**: the network is very busy; no session was opened and nothing was paid. Try again later. `--ignore-fees` does not lift this limit.
+- **"No suitable miner to pay right now"**: try again in a few minutes. If your cap is low, use the `--max-per-session` value shown on screen.
+- **"FLOPScan is not answering"**: the explorer is briefly down; the tool does not pay without data. Try again a bit later.
+- **"The network is finalizing blocks late"**: the chain is slow; the tool waits by itself.
+- **"Waiting to refund"**: the miner did not answer; the tool takes the money back when the channel expires. Keep the window open.
+- **"The miner replied, but its payment on chain could not be confirmed"**: the tool watches the channel; if the miner settles, the session counts, otherwise the money is refunded.
+- **"Faucet refused"**: 24 hours may not have passed, or no paid session has been completed since your previous grant. Complete a session and wait until 24 hours have passed since your previous grant.
+- **"This wallet has reached its 24-hour limit"**: 24 hours have not passed since your previous grant (the first grant counts too). The tool shows the next claim time on your own clock; run `claim` again after it.
+- **"No 10 FLOP: the faucet sees no settled payment…"**: no paid session has settled since your previous grant. Finish a session with `spend` first (`recover --wait` for a half-done one), then `claim`.
+- **"… session payment(s) are not final yet"**: the miner did not co-sign the close, so the payment waits in its challenge window. When the window ends, the next `claim` or `spend` finalizes it by itself; to wait now, run `recover --wait`.
+- **"The faucet's shared daily limit is used up"**: the faucet's total daily budget is spent; it has nothing to do with your wallet. Run `claim` again after the time shown; the tool sends the same request.
+- **"Cloudflare in front of the faucet blocked this connection"** (HTTP 403): requests are blocked before they reach the faucet. Retrying again and again does not help; try once a few hours later, and if it persists, FLOP has to fix it.
+- **"The faucet is busy" / "Faucet outcome unknown"**: since 30 November the FLOP faucet gives this answer to many wallets; it is a known issue on FLOP's side ([#2203](https://github.com/flop-labs/network/issues/2203)). A busy answer pays nothing (the faucet's queue is full); the tool tries again a few times with a new claim number. To keep trying longer, add `--retry-minutes 180` to the command (step 3): it tries about once a minute for up to 3 hours. If that fails too, try again a few hours later. With an unknown outcome your claim stays recorded and the next `claim` sends it as it is. Neither ever pays twice. You do not need to spend your whole previous grant; one paid session is enough.
+- **"The faucet briefly rate-limited this connection (HTTP 429)"**: too many requests in a short time. Wait 15–30 minutes, then run `claim` once. Retrying in a row makes it longer. In the patient mode (`--retry-minutes`) the tool waits out short limits by itself.
+- **"Could not reach the faucet"**: your internet connection dropped for a moment or the faucet did not answer; the claim was not sent and nothing was paid. In the patient mode the tool waits and goes on by itself; after a plain `claim`, run it again in a few minutes.
+- **"Could not connect to the FLOP network"**: FLOP's public connection point is very slow or not answering right now. Try again in a few minutes.
+- **English "RPC-CORE … No response received from RPC endpoint" lines keep scrolling**: the connection to the FLOP network dropped or the network is not answering. Stop with Ctrl+C. A few minutes later run `node kfa.mjs recover --keystore ~/Downloads/flop-wallet-XXXX.json --wait --lang en`: it finds the half-done channel and takes the money back if needed (~20–25 min). Then start `spend` again. No money is lost; every channel is written to the journal first.
+- **"Wallet file not found"**: you may not have replaced `flop-wallet-XXXX.json` in the command with your own file name. Easiest: drag the file into the terminal window.
+- **"This is not a FLOP wallet file"**: you most likely gave the backup file (`technocore-identity-….json`). Use the `flop-wallet-….json` file from **Download wallet file** in step 2 of DID Studio.
+- **"Could not open the wallet"**: wrong password or a damaged file. Use your DID password.
+
+## Rules and security
+
+- Spending on your own miner does not count. Wallets under one person's control count as one participant; many wallets do not help.
+- Fees do not count; what counts is a settled payment to a miner.
+- FLOP never asks for a seed phrase, a deposit or a payment. Official links are only on flop.finance/official.
+- Your key and password never leave your computer. The tool talks only to the FLOP RPC, FLOPScan, miner endpoints, the gateway model list, GitHub (the miner list operators shared, and a new-version check every 6 hours) and, for `claim`, the faucet.
+- The code is open: you can read every line.
+
+This guide and the tool are made by KriptoliaTR and are not affiliated with FLOP Labs. Not an airdrop guarantee: your spending decides your share.

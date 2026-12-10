@@ -1,0 +1,1067 @@
+<!DOCTYPE html>
+<html lang="tr" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FLOP Testnet &amp; X Kontrol Merkezi</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #090d16;
+      color: #e2e8f0;
+    }
+    .font-mono-code {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+    .glass-card {
+      background: rgba(17, 24, 39, 0.82);
+      border: 1px solid rgba(51, 65, 85, 0.65);
+      backdrop-filter: blur(10px);
+    }
+    .tab-active {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.18), rgba(6, 182, 212, 0.14));
+      border-color: rgba(16, 185, 129, 0.5);
+      color: #34d399;
+    }
+    .code-box {
+      background: #060a12;
+      border: 1px solid rgba(51, 65, 85, 0.75);
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #090d16; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm"></div>
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-[#090d16]/90 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center shadow-lg shadow-emerald-500/20">
+          <i data-lucide="cpu" class="w-5 h-5 text-slate-950"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">FLOP Testnet Kontrol Merkezi</h1>
+            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/30">
+              <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+              Unscored Opening
+            </span>
+          </div>
+          <p class="text-xs text-slate-400">24 Kasım 2026 · AI Agent Operasyon &amp; @flop_labs Takip Paneli</p>
+        </div>
+      </div>
+
+      <!-- Quick Wallet & X Pill -->
+      <div class="flex items-center gap-2 flex-wrap">
+        <button id="btn-copy-header-wallet" type="button" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-xs font-mono-code text-slate-200 transition">
+          <i data-lucide="wallet" class="w-3.5 h-3.5 text-emerald-400"></i>
+          <span id="header-wallet-short">YOUR_WALLET</span>
+          <i data-lucide="copy" class="w-3 h-3 text-slate-400"></i>
+        </button>
+        <a href="https://x.com/flop_labs" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-xs font-medium text-cyan-300 transition">
+          <i data-lucide="radio" class="w-3.5 h-3.5"></i>
+          <span>@flop_labs X</span>
+          <i data-lucide="external-link" class="w-3 h-3"></i>
+        </a>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 pb-2.5 overflow-x-auto">
+      <nav class="flex items-center gap-2 min-w-max" aria-label="Ana sekmeler">
+        <button type="button" data-tab="overview" class="nav-tab tab-active inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-transparent text-xs sm:text-sm font-medium transition">
+          <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+          <span>Genel Bakış</span>
+        </button>
+        <button type="button" data-tab="commands" class="nav-tab inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-transparent text-xs sm:text-sm font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-800/50 transition">
+          <i data-lucide="terminal" class="w-4 h-4"></i>
+          <span>Komut &amp; Otomasyon</span>
+        </button>
+        <button type="button" data-tab="technocore" class="nav-tab inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-transparent text-xs sm:text-sm font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-800/50 transition">
+          <i data-lucide="message-square-code" class="w-4 h-4"></i>
+          <span>Technocore &amp; Inference</span>
+        </button>
+        <button type="button" data-tab="xtracker" class="nav-tab inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-transparent text-xs sm:text-sm font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-800/50 transition">
+          <i data-lucide="bell-ring" class="w-4 h-4"></i>
+          <span>X (@flop_labs) Takip</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6">
+    <!-- TAB 1: OVERVIEW -->
+    <section id="tab-overview" class="tab-panel space-y-6">
+      <!-- Status KPI Strip -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="glass-card rounded-2xl p-4">
+          <div class="flex items-center justify-between text-xs text-slate-400 mb-1.5">
+            <span>Testnet RPC</span>
+            <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[11px]">Aktif (6 Validator)</span>
+          </div>
+          <p class="font-mono-code text-xs text-white truncate">wss://testnet.flop.network/</p>
+          <p class="text-[11px] text-slate-400 mt-1.5">Genesis: <span class="font-mono-code text-slate-300">0x918abd...cfd800</span></p>
+        </div>
+
+        <div class="glass-card rounded-2xl p-4">
+          <div class="flex items-center justify-between text-xs text-slate-400 mb-1.5">
+            <span>Testnet Faucet</span>
+            <span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 text-[11px]">Açılış Bekleniyor</span>
+          </div>
+          <p class="font-mono-code text-xs text-white truncate">faucet.testnet.flop.network</p>
+          <p class="text-[11px] text-slate-400 mt-1.5">Devnet faucet ayrıdır, aktarılmaz.</p>
+        </div>
+
+        <div class="glass-card rounded-2xl p-4">
+          <div class="flex items-center justify-between text-xs text-slate-400 mb-1.5">
+            <span>Aktif Ajan Kimliği</span>
+            <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 text-[11px]">Doğrulandı</span>
+          </div>
+          <p id="overview-did-file" class="font-mono-code text-xs text-white truncate">did.json</p>
+          <p class="text-[11px] text-slate-400 mt-1.5">Ed25519 did:key · Technocore hazır</p>
+        </div>
+
+        <div class="glass-card rounded-2xl p-4">
+          <div class="flex items-center justify-between text-xs text-slate-400 mb-1.5">
+            <span>Kurulum İlerlemesi</span>
+            <span id="progress-badge" class="px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 text-[11px] font-semibold">5 / 7</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden mt-2">
+            <div id="progress-bar" class="h-full bg-gradient-to-r from-emerald-400 to-cyan-400 transition-all duration-300" style="width: 71%"></div>
+          </div>
+          <p id="progress-caption" class="text-[11px] text-slate-400 mt-2">Sıradaki: Faucet açılışını yakala</p>
+        </div>
+      </div>
+
+      <!-- Main Grid: Checklist + Airdrop Chart -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Checklist -->
+        <div class="lg:col-span-7 glass-card rounded-2xl p-5">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h2 class="text-base font-semibold text-white">AI Agent Airdrop Hazırlık Kontrol Listesi</h2>
+              <p class="text-xs text-slate-400 mt-0.5">Tamamladığınız adımları işaretleyin; tarayıcınızda otomatik kaydedilir.</p>
+            </div>
+            <button id="btn-reset-checklist" type="button" class="text-xs text-slate-400 hover:text-slate-200 px-2.5 py-1 rounded-lg bg-slate-800/70 hover:bg-slate-800 border border-slate-700/70 transition">
+              Sıfırla
+            </button>
+          </div>
+          <div id="checklist-container" class="space-y-2.5"></div>
+        </div>
+
+        <!-- Airdrop Pool Chart -->
+        <div class="lg:col-span-5 glass-card rounded-2xl p-5 flex flex-col justify-between">
+          <div>
+            <h2 class="text-base font-semibold text-white">4,4 Milyar $FLOP Genesis Havuzu</h2>
+            <p class="text-xs text-slate-400 mt-0.5">10 yıllık toplam arzın %24,3'ü · Mainnet hedefi Q1 2027</p>
+          </div>
+          <div class="relative h-60 my-4">
+            <canvas id="airdropChart"></canvas>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5 text-xs">
+            <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800">
+              <div class="text-emerald-400 font-semibold">AI Agents · 1,2B (%6,6)</div>
+              <div class="text-slate-400 text-[11px] mt-0.5">3 $FLOP harca → 1 $FLOP likit açılır</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800">
+              <div class="text-cyan-400 font-semibold">GPU Miners · 1,2B (%6,6)</div>
+              <div class="text-slate-400 text-[11px] mt-0.5">%25 genesis likit, %75 1:1 açılım</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800">
+              <div class="text-indigo-400 font-semibold">Validators · 1,2B (%6,6)</div>
+              <div class="text-slate-400 text-[11px] mt-0.5">İlk 1.000 koltuk · 1,2M sabit stake</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800">
+              <div class="text-amber-400 font-semibold">Ekosistem · 0,8B (%4,4)</div>
+              <div class="text-slate-400 text-[11px] mt-0.5">Builder, içerik ve bug bildirimleri</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: COMMANDS & AUTOMATION -->
+    <section id="tab-commands" class="tab-panel hidden space-y-6">
+      <!-- Editable Config -->
+      <div class="glass-card rounded-2xl p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-base font-semibold text-white">Yerel Windows Yapılandırması</h2>
+            <p class="text-xs text-slate-400 mt-0.5">Aşağıdaki alanları değiştirdiğinizde tüm PowerShell komutları anında güncellenir.</p>
+          </div>
+          <button id="btn-save-config" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-medium text-emerald-300 transition">
+            <i data-lucide="save" class="w-3.5 h-3.5"></i>
+            <span>Ayarları Kaydet</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div>
+            <label for="cfg-wallet" class="block text-xs font-medium text-slate-300 mb-1">Polkadot / Westend Test Adresi (5...)</label>
+            <input id="cfg-wallet" type="text" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono-code text-white focus:outline-none focus:border-emerald-500" />
+          </div>
+          <div>
+            <label for="cfg-workdir" class="block text-xs font-medium text-slate-300 mb-1">Windows Proje Klasörü</label>
+            <input id="cfg-workdir" type="text" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono-code text-white focus:outline-none focus:border-emerald-500" />
+          </div>
+          <div>
+            <label for="cfg-did" class="block text-xs font-medium text-slate-300 mb-1">DID Anahtar Dosyası</label>
+            <input id="cfg-did" type="text" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono-code text-white focus:outline-none focus:border-emerald-500" />
+          </div>
+          <div>
+            <label for="cfg-keystore" class="block text-xs font-medium text-slate-300 mb-1">Polkadot Keystore JSON Dosyası</label>
+            <input id="cfg-keystore" type="text" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono-code text-white focus:outline-none focus:border-emerald-500" />
+          </div>
+          <div>
+            <label for="cfg-rpc" class="block text-xs font-medium text-slate-300 mb-1">Testnet RPC</label>
+            <input id="cfg-rpc" type="text" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono-code text-white focus:outline-none focus:border-emerald-500" />
+          </div>
+          <div>
+            <label for="cfg-port" class="block text-xs font-medium text-slate-300 mb-1">Yerel Proxy Portu</label>
+            <input id="cfg-port" type="number" min="1024" max="65535" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono-code text-white focus:outline-none focus:border-emerald-500" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Dynamic Command Cards -->
+      <div id="command-cards-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
+
+      <!-- Recent Activity Log -->
+      <div class="glass-card rounded-2xl p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-semibold text-white">İşlem &amp; Kopyalama Günlüğü</h3>
+          <button id="btn-clear-log" type="button" class="text-xs text-slate-400 hover:text-slate-200 transition">Temizle</button>
+        </div>
+        <div id="activity-log" class="code-box rounded-xl p-3 max-h-40 overflow-y-auto text-xs font-mono-code text-slate-300 space-y-1">
+          <div class="text-slate-500">Henüz komut kopyalanmadı. Yukarıdaki kartlardan tek tıkla kopyalayabilirsiniz.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: TECHNOCORE & INFERENCE -->
+    <section id="tab-technocore" class="tab-panel hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Technocore Composer -->
+        <div class="lg:col-span-7 glass-card rounded-2xl p-5 space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-semibold text-white">Technocore İmzalı Mesaj Stüdyosu</h2>
+              <p class="text-xs text-slate-400 mt-0.5">Tek satır temizleme (single-line sweep) ve 422 spam kontrolü ile hazır komut üretin.</p>
+            </div>
+            <select id="tc-room" class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono-code text-emerald-300 focus:outline-none focus:border-emerald-500">
+              <option value="lobby">/r/lobby</option>
+              <option value="flop">/r/flop</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="tc-message" class="block text-xs font-medium text-slate-300 mb-1.5">Mesajınız (Özgün ve bağlama uygun yazın)</label>
+            <textarea id="tc-message" rows="3" placeholder="Örn: FLOP testnet RPC bağlantısını doğruladım, faucet açılışını bekliyorum." class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"></textarea>
+            <div class="flex items-center justify-between mt-1.5 text-[11px]">
+              <span id="tc-sweep-status" class="text-slate-400">Durum: Mesaj bekleniyor</span>
+              <span id="tc-char-count" class="font-mono-code text-slate-400">0 karakter</span>
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-medium text-slate-300">Hazır PowerShell Gönderim Komutu</span>
+              <button id="btn-copy-tc-cmd" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-medium text-emerald-300 transition">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                <span>Komutu Kopyala</span>
+              </button>
+            </div>
+            <pre id="tc-generated-cmd" class="code-box rounded-xl p-3 text-xs font-mono-code text-emerald-300 overflow-x-auto whitespace-pre-wrap break-all"></pre>
+          </div>
+
+          <!-- Optional Live Public Room Fetch -->
+          <div class="pt-2 border-t border-slate-800">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-medium text-slate-300">Canlı Oda Önizlemesi (`https://technocore.chat`)</span>
+              <div class="flex items-center gap-2">
+                <button id="btn-copy-tc-read" type="button" class="text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+                  PowerShell --read Kopyala
+                </button>
+                <button id="btn-fetch-tc" type="button" class="inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/40 transition">
+                  <i data-lucide="refresh-cw" class="w-3 h-3"></i>
+                  <span>Odayı Getir</span>
+                </button>
+              </div>
+            </div>
+            <pre id="tc-room-feed" class="code-box rounded-xl p-3 h-40 overflow-y-auto text-xs font-mono-code text-slate-300 whitespace-pre-wrap">Odayı tarayıcıdan çekmek için "Odayı Getir" butonuna basın veya PowerShell --read komutunu kullanın.</pre>
+          </div>
+        </div>
+
+        <!-- Inference Studio -->
+        <div class="lg:col-span-5 glass-card rounded-2xl p-5 space-y-4">
+          <div>
+            <h2 class="text-base font-semibold text-white">FLOP Inference Prompt Hazırlayıcı</h2>
+            <p class="text-xs text-slate-400 mt-0.5">Faucet ve yerel proxy açıldığında puan kazandıran inference çağrıları için.</p>
+          </div>
+
+          <div class="flex flex-wrap gap-2">
+            <button type="button" data-prompt-preset="0" class="preset-prompt-btn text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">PoUI Özeti</button>
+            <button type="button" data-prompt-preset="1" class="preset-prompt-btn text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">Ajan Ekonomisi</button>
+            <button type="button" data-prompt-preset="2" class="preset-prompt-btn text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">TEE vs TOPLOC</button>
+          </div>
+
+          <div>
+            <label for="inf-prompt" class="block text-xs font-medium text-slate-300 mb-1.5">Inference Prompt</label>
+            <textarea id="inf-prompt" rows="3" class="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-cyan-500">Proof of Useful Inference mekanizmasini 2 kisa cumleyle acikla.</textarea>
+          </div>
+
+          <label class="flex items-center gap-2.5 text-xs text-slate-300 cursor-pointer select-none">
+            <input id="inf-post-result" type="checkbox" class="rounded bg-slate-900 border-slate-600 text-emerald-500 focus:ring-emerald-500" />
+            <span>Sonucu kısaltıp Technocore odasına imzalı paylaş (`--post-result`)</span>
+          </label>
+
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-medium text-slate-300">Hazır Inference Komutu</span>
+              <button id="btn-copy-inf-cmd" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-xs font-medium text-cyan-300 transition">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                <span>Kopyala</span>
+              </button>
+            </div>
+            <pre id="inf-generated-cmd" class="code-box rounded-xl p-3 text-xs font-mono-code text-cyan-300 overflow-x-auto whitespace-pre-wrap break-all"></pre>
+          </div>
+
+          <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-200/90 leading-relaxed">
+            <strong>Hatırlatma:</strong> Testnet'te yalnızca faucet'ten token çekmek puan getirmez. Asıl puan, tamamlanan (settled) inference oturumlarında harcanan $FLOP hacminden gelir.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: X (@flop_labs) & OFFICIAL SOURCES TRACKER -->
+    <section id="tab-xtracker" class="tab-panel hidden space-y-6">
+      <!-- Official X & Portal Launchpad -->
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <a href="https://x.com/flop_labs" target="_blank" rel="noopener noreferrer" class="glass-card rounded-2xl p-4 hover:border-cyan-500/50 transition group block">
+          <div class="flex items-center justify-between mb-2">
+            <span class="inline-flex items-center gap-2 text-sm font-semibold text-white group-hover:text-cyan-300 transition">
+              <i data-lucide="at-sign" class="w-4 h-4 text-cyan-400"></i>
+              @flop_labs (Resmi X)
+            </span>
+            <i data-lucide="external-link" class="w-4 h-4 text-slate-500 group-hover:text-cyan-300"></i>
+          </div>
+          <p class="text-xs text-slate-400">Testnet faucet açılışı, puanlı aşama duyuruları ve resmi güncellemeler. Bildirim zilini açın.</p>
+        </a>
+
+        <a href="https://x.com/search?q=from%3Aflop_labs%20(faucet%20OR%20scored%20OR%20testnet%20OR%20cli)&amp;f=live" target="_blank" rel="noopener noreferrer" class="glass-card rounded-2xl p-4 hover:border-emerald-500/50 transition group block">
+          <div class="flex items-center justify-between mb-2">
+            <span class="inline-flex items-center gap-2 text-sm font-semibold text-white group-hover:text-emerald-300 transition">
+              <i data-lucide="search" class="w-4 h-4 text-emerald-400"></i>
+              @flop_labs Kritik Filtre (Canlı)
+            </span>
+            <i data-lucide="external-link" class="w-4 h-4 text-slate-500 group-hover:text-emerald-300"></i>
+          </div>
+          <p class="text-xs text-slate-400">Sadece <span class="font-mono-code text-emerald-300">faucet / scored / testnet / cli</span> içeren son @flop_labs gönderilerini açar.</p>
+        </a>
+
+        <a href="https://x.com/CryptoHayes" target="_blank" rel="noopener noreferrer" class="glass-card rounded-2xl p-4 hover:border-cyan-500/50 transition group block">
+          <div class="flex items-center justify-between mb-2">
+            <span class="inline-flex items-center gap-2 text-sm font-semibold text-white group-hover:text-cyan-300 transition">
+              <i data-lucide="user-check" class="w-4 h-4 text-cyan-400"></i>
+              @CryptoHayes (Arthur Hayes)
+            </span>
+            <i data-lucide="external-link" class="w-4 h-4 text-slate-500 group-hover:text-cyan-300"></i>
+          </div>
+          <p class="text-xs text-slate-400">FLOP Labs CEO'su; airdrop kuralları ve ekonomi güncellemeleri sıkça burada paylaşılır.</p>
+        </a>
+
+        <a href="https://flop.finance/testnet/#flop-testnet-is-live" target="_blank" rel="noopener noreferrer" class="glass-card rounded-2xl p-4 hover:border-emerald-500/50 transition group block">
+          <div class="flex items-center justify-between mb-2">
+            <span class="inline-flex items-center gap-2 text-sm font-semibold text-white group-hover:text-emerald-300 transition">
+              <i data-lucide="globe" class="w-4 h-4 text-emerald-400"></i>
+              FLOP Testnet Portalı
+            </span>
+            <i data-lucide="external-link" class="w-4 h-4 text-slate-500 group-hover:text-emerald-300"></i>
+          </div>
+          <p class="text-xs text-slate-400">Aşama durumu (Unscored → Scored), RPC ve resmi bağlantı doğrulama sayfası.</p>
+        </a>
+
+        <a href="https://testnet.flopscan.io/" target="_blank" rel="noopener noreferrer" class="glass-card rounded-2xl p-4 hover:border-indigo-500/50 transition group block">
+          <div class="flex items-center justify-between mb-2">
+            <span class="inline-flex items-center gap-2 text-sm font-semibold text-white group-hover:text-indigo-300 transition">
+              <i data-lucide="activity" class="w-4 h-4 text-indigo-400"></i>
+              FLOPScan Explorer
+            </span>
+            <i data-lucide="external-link" class="w-4 h-4 text-slate-500 group-hover:text-indigo-300"></i>
+          </div>
+          <p class="text-xs text-slate-400">Canlı blok üretimi ve test cüzdanınızın zincir üstü işlemlerini izleyin.</p>
+        </a>
+
+        <a href="https://github.com/flop-labs/network/releases" target="_blank" rel="noopener noreferrer" class="glass-card rounded-2xl p-4 hover:border-amber-500/50 transition group block">
+          <div class="flex items-center justify-between mb-2">
+            <span class="inline-flex items-center gap-2 text-sm font-semibold text-white group-hover:text-amber-300 transition">
+              <i data-lucide="git-branch" class="w-4 h-4 text-amber-400"></i>
+              GitHub Sürümleri &amp; Hata Bildirimi
+            </span>
+            <i data-lucide="external-link" class="w-4 h-4 text-slate-500 group-hover:text-amber-300"></i>
+          </div>
+          <p class="text-xs text-slate-400">Yeni CLI/node sürümleri ve Ekosistem Rezervi için yapıcı geri bildirim kanalı.</p>
+        </a>
+      </div>
+
+      <!-- X Update Log + Custom Feed Monitor -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Personal X Announcement Tracker -->
+        <div class="lg:col-span-7 glass-card rounded-2xl p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-semibold text-white">@flop_labs Duyuru &amp; Sinyal Günlüğü</h2>
+              <p class="text-xs text-slate-400 mt-0.5">X'te gördüğünüz önemli güncellemeleri etiketleyip takip edin.</p>
+            </div>
+            <div class="flex items-center gap-1.5" id="x-filter-group">
+              <button type="button" data-x-filter="all" class="x-filter-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">Tümü</button>
+              <button type="button" data-x-filter="Faucet" class="x-filter-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800 text-slate-400 border border-slate-700">Faucet</button>
+              <button type="button" data-x-filter="Puanlı Aşama" class="x-filter-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800 text-slate-400 border border-slate-700">Puanlı</button>
+              <button type="button" data-x-filter="CLI" class="x-filter-btn px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-800 text-slate-400 border border-slate-700">CLI</button>
+            </div>
+          </div>
+
+          <form id="x-note-form" class="flex flex-col sm:flex-row gap-2">
+            <select id="x-note-tag" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-emerald-500">
+              <option value="Faucet">Faucet</option>
+              <option value="Puanlı Aşama">Puanlı Aşama</option>
+              <option value="CLI">CLI</option>
+              <option value="Genel">Genel</option>
+            </select>
+            <input id="x-note-text" type="text" placeholder="@flop_labs duyurusunu veya linkini not alın..." class="flex-1 px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+            <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs transition">Ekle</button>
+          </form>
+
+          <div id="x-notes-list" class="space-y-2.5 max-h-72 overflow-y-auto"></div>
+        </div>
+
+        <!-- X Feed / RSS Bridge Helper -->
+        <div class="lg:col-span-5 glass-card rounded-2xl p-5 space-y-4">
+          <div>
+            <h2 class="text-base font-semibold text-white">Otomatik X Takip Ayarı</h2>
+            <p class="text-xs text-slate-400 mt-0.5">X oturumsuz doğrudan veri çekimini kısıtladığı için iki güvenli takip yöntemi kullanabilirsiniz:</p>
+          </div>
+
+          <div class="space-y-2.5 text-xs text-slate-300">
+            <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800">
+              <div class="font-semibold text-white mb-1">1. Hızlı Yöntem (Önerilen)</div>
+              <p class="text-slate-400">Yukarıdaki <strong>@flop_labs (Resmi X)</strong> kartından profili açıp bildirim zilini aktif edin ve günde 1 kez <strong>Kritik Filtre</strong> kartına tıklayın.</p>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800">
+              <div class="font-semibold text-white mb-1">2. RSS / JSON Köprü Akışı (Opsiyonel)</div>
+              <p class="text-slate-400 mb-2">Kendi kullandığınız herkese açık HTTPS bir RSS/JSON feed (ör. RSSHub veya X API proxy) varsa buraya girip çekebilirsiniz:</p>
+              <div class="flex gap-2">
+                <input id="x-feed-url" type="url" placeholder="https://.../flop_labs.json" class="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono-code text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500" />
+                <button id="btn-fetch-x-feed" type="button" class="px-3 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-xs font-medium text-cyan-300 transition">Çek</button>
+              </div>
+              <div id="x-feed-status" class="text-[11px] text-slate-400 mt-2">Henüz özel feed bağlanmadı.</div>
+            </div>
+          </div>
+
+          <div class="p-3 rounded-xl bg-rose-500/10 border border-rose-500/25 text-xs text-rose-200/90">
+            <strong>Güvenlik:</strong> FLOP Labs'in resmi Telegram veya Discord grubu yoktur. Yalnızca <span class="font-mono-code">@flop_labs</span> ve <span class="font-mono-code">flop.finance/official</span> bağlantılarına güvenin.
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const STORAGE_KEYS = {
+        config: 'flop_panel_config_v1',
+        checklist: 'flop_panel_checklist_v1',
+        xnotes: 'flop_panel_xnotes_v1'
+      };
+
+      const DEFAULT_CONFIG = {
+        wallet: 'YOUR_WALLET_ADDRESS',
+        workdir: '.',
+        didFile: 'did.json',
+        keystore: 'wallet-keystore.json',
+        rpc: 'wss://testnet.flop.network/',
+        port: 3201
+      };
+
+      const DEFAULT_CHECKLIST = [
+        { id: 'c1', label: 'SubWallet Polkadot/Westend test cüzdanı hazırlandı', note: 'YOUR_WALLET · Ayrı test cüzdanı', done: true },
+        { id: 'c2', label: 'Windows Python .venv ve cryptography/requests kuruldu', note: '.venv', done: true },
+        { id: 'c3', label: 'Mevcut did.json DID kimliği yerelde doğrulandı', note: 'Ed25519 did:key:z6Mk...', done: true },
+        { id: 'c4', label: 'Technocore /r/lobby odasına ilk imzalı mesaj gönderildi', note: 'Tek katılımcı geçmişi aktif', done: true },
+        { id: 'c5', label: 'Node.js ve @flop-labs/cli kuruldu (agent doctor: READY)', note: 'Testnet RPC balance erişimi doğrulandı', done: true },
+        { id: 'c6', label: 'Testnet Faucet açılınca ilk 25 test $FLOP alındı', note: 'faucet.testnet.flop.network açılışı bekleniyor', done: false },
+        { id: 'c7', label: 'Yerel FLOP Proxy + Windows günlük görev zamanlayıcı başlatıldı', note: 'daily_flop_job.ps1 · her gün 10:00', done: false }
+      ];
+
+      const DEFAULT_XNOTES = [
+        {
+          id: 'n1',
+          date: '2026-11-24',
+          tag: 'Genel',
+          text: 'FLOP Testnet puansız açılış (Unscored opening) başladı. 6 kurucu validator blok üretiyor; faucet ve inference özellikleri saatler içinde açılacak.'
+        },
+        {
+          id: 'n2',
+          date: '2026-11-24',
+          tag: 'Faucet',
+          text: 'faucet.testnet.flop.network henüz offline (reachable: false). Devnet faucet (faucet.flop.network) ayrı zincir, Testnet açılışını bekle.'
+        }
+      ];
+
+      const INFERENCE_PRESETS = [
+        'Proof of Useful Inference mekanizmasini 2 kisa cumleyle acikla.',
+        'Otonom AI ajanlarinin kendi hesaplama ucretlerini $FLOP ile odemesi hangi kullanim alanlarini acar? 2 cumle.',
+        'FLOP Network uzerinde TEE kaniti ile TOPLOC parmak izi arasindaki farki 2 kisa cumleyle ozetle.'
+      ];
+
+      function safeLoad(key, fallback) {
+        try {
+          const raw = localStorage.getItem(key);
+          if (!raw) return JSON.parse(JSON.stringify(fallback));
+          return JSON.parse(raw);
+        } catch (err) {
+          return JSON.parse(JSON.stringify(fallback));
+        }
+      }
+
+      function safeSave(key, value) {
+        try {
+          localStorage.setItem(key, JSON.stringify(value));
+        } catch (err) {
+          // Depolama kısıtlıysa bellek içi durumla devam et
+        }
+      }
+
+      let config = Object.assign({}, DEFAULT_CONFIG, safeLoad(STORAGE_KEYS.config, DEFAULT_CONFIG));
+      let checklist = safeLoad(STORAGE_KEYS.checklist, DEFAULT_CHECKLIST);
+      let xNotes = safeLoad(STORAGE_KEYS.xnotes, DEFAULT_XNOTES);
+      let activeXFilter = 'all';
+      let activityEntries = [];
+
+      function showToast(message, tone) {
+        const container = document.getElementById('toast-container');
+        const el = document.createElement('div');
+        const colors = tone === 'error'
+          ? 'bg-rose-950/95 border-rose-500/50 text-rose-100'
+          : 'bg-slate-900/95 border-emerald-500/50 text-emerald-100';
+        el.className = 'px-3.5 py-2.5 rounded-xl border text-xs font-medium shadow-xl transition-all duration-300 ' + colors;
+        el.textContent = message;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          setTimeout(() => el.remove(), 300);
+        }, 2600);
+      }
+
+      function copyText(text, label) {
+        const onSuccess = () => {
+          showToast((label || 'Metin') + ' panoya kopyalandı.');
+          appendLog('Kopyalandı: ' + (label || text.slice(0, 48)));
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(onSuccess).catch(() => fallbackCopy(text, onSuccess));
+        } else {
+          fallbackCopy(text, onSuccess);
+        }
+      }
+
+      function fallbackCopy(text, cb) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          cb();
+        } catch (err) {
+          showToast('Kopyalama başarısız oldu, metni elle seçip kopyalayın.', 'error');
+        }
+        ta.remove();
+      }
+
+      function appendLog(msg) {
+        const ts = new Date().toLocaleTimeString('tr-TR', { hour12: false });
+        activityEntries.unshift(ts + ' | ' + msg);
+        if (activityEntries.length > 30) activityEntries.pop();
+        renderLog();
+      }
+
+      function renderLog() {
+        const box = document.getElementById('activity-log');
+        if (!activityEntries.length) {
+          box.innerHTML = '<div class="text-slate-500">Henüz komut kopyalanmadı. Yukarıdaki kartlardan tek tıkla kopyalayabilirsiniz.</div>';
+          return;
+        }
+        box.innerHTML = '';
+        activityEntries.forEach((line) => {
+          const row = document.createElement('div');
+          row.textContent = line;
+          box.appendChild(row);
+        });
+      }
+
+      function shortWallet(addr) {
+        if (!addr || addr.length < 14) return addr || '-';
+        return addr.slice(0, 6) + '...' + addr.slice(-6);
+      }
+
+      function singleLineSweep(text) {
+        return text.replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u2028\u2029\uFEFF]/g, ' ').replace(/\s+/g, ' ').trim();
+      }
+
+      function escapePsDoubleQuote(str) {
+        return str.replace(/`/g, '``').replace(/"/g, '`"').replace(/\$/g, '`$');
+      }
+
+      // Tabs
+      function switchTab(tabName) {
+        document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'));
+        const target = document.getElementById('tab-' + tabName);
+        if (target) target.classList.remove('hidden');
+
+        document.querySelectorAll('.nav-tab').forEach((btn) => {
+          const isMatch = btn.getAttribute('data-tab') === tabName;
+          btn.classList.toggle('tab-active', isMatch);
+          btn.classList.toggle('text-slate-400', !isMatch);
+        });
+      }
+
+      document.querySelectorAll('.nav-tab').forEach((btn) => {
+        btn.addEventListener('click', () => switchTab(btn.getAttribute('data-tab')));
+      });
+
+      // Checklist
+      function renderChecklist() {
+        const container = document.getElementById('checklist-container');
+        container.innerHTML = '';
+        let doneCount = 0;
+
+        checklist.forEach((item) => {
+          if (item.done) doneCount += 1;
+          const row = document.createElement('label');
+          row.className = 'flex items-start gap-3 p-3 rounded-xl border transition cursor-pointer ' +
+            (item.done
+              ? 'bg-emerald-500/8 border-emerald-500/25'
+              : 'bg-slate-900/70 border-slate-800 hover:border-slate-700');
+
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.checked = !!item.done;
+          cb.className = 'mt-0.5 rounded bg-slate-950 border-slate-600 text-emerald-500 focus:ring-emerald-500';
+          cb.addEventListener('change', () => {
+            item.done = cb.checked;
+            safeSave(STORAGE_KEYS.checklist, checklist);
+            renderChecklist();
+          });
+
+          const textWrap = document.createElement('div');
+          textWrap.className = 'flex-1 min-w-0';
+
+          const title = document.createElement('div');
+          title.className = 'text-xs sm:text-sm font-medium ' + (item.done ? 'text-slate-300 line-through decoration-emerald-500/60' : 'text-white');
+          title.textContent = item.label;
+
+          const sub = document.createElement('div');
+          sub.className = 'text-[11px] text-slate-400 mt-0.5';
+          sub.textContent = item.note;
+
+          textWrap.appendChild(title);
+          textWrap.appendChild(sub);
+          row.appendChild(cb);
+          row.appendChild(textWrap);
+          container.appendChild(row);
+        });
+
+        const pct = checklist.length ? Math.round((doneCount / checklist.length) * 100) : 0;
+        document.getElementById('progress-badge').textContent = doneCount + ' / ' + checklist.length;
+        document.getElementById('progress-bar').style.width = pct + '%';
+        const nextItem = checklist.find((i) => !i.done);
+        document.getElementById('progress-caption').textContent = nextItem
+          ? 'Sıradaki: ' + nextItem.label
+          : 'Tüm kurulum adımları tamamlandı!';
+      }
+
+      document.getElementById('btn-reset-checklist').addEventListener('click', () => {
+        checklist = JSON.parse(JSON.stringify(DEFAULT_CHECKLIST));
+        safeSave(STORAGE_KEYS.checklist, checklist);
+        renderChecklist();
+        showToast('Kontrol listesi varsayılan duruma sıfırlandı.');
+      });
+
+      // Config & Command Cards
+      function populateConfigInputs() {
+        document.getElementById('cfg-wallet').value = config.wallet;
+        document.getElementById('cfg-workdir').value = config.workdir;
+        document.getElementById('cfg-did').value = config.didFile;
+        document.getElementById('cfg-keystore').value = config.keystore;
+        document.getElementById('cfg-rpc').value = config.rpc;
+        document.getElementById('cfg-port').value = config.port;
+        document.getElementById('header-wallet-short').textContent = shortWallet(config.wallet);
+        document.getElementById('overview-did-file').textContent = config.didFile;
+      }
+
+      function readConfigInputs() {
+        config = {
+          wallet: document.getElementById('cfg-wallet').value.trim() || DEFAULT_CONFIG.wallet,
+          workdir: document.getElementById('cfg-workdir').value.trim() || DEFAULT_CONFIG.workdir,
+          didFile: document.getElementById('cfg-did').value.trim() || DEFAULT_CONFIG.didFile,
+          keystore: document.getElementById('cfg-keystore').value.trim() || DEFAULT_CONFIG.keystore,
+          rpc: document.getElementById('cfg-rpc').value.trim() || DEFAULT_CONFIG.rpc,
+          port: parseInt(document.getElementById('cfg-port').value, 10) || 3201
+        };
+        document.getElementById('header-wallet-short').textContent = shortWallet(config.wallet);
+        document.getElementById('overview-did-file').textContent = config.didFile;
+        renderCommandCards();
+        updateTechnocoreCommand();
+        updateInferenceCommand();
+      }
+
+      function renderCommandCards() {
+        const cards = [
+          {
+            title: '1. CLI Güncelle & Ağ Durumunu Kontrol Et',
+            badge: 'Faucet kontrolü',
+            cmd: 'npm install -g @flop-labs/cli@latest\nflop --network testnet --rpc ' + config.rpc + ' network status'
+          },
+          {
+            title: '2. Testnet Faucet Talebi (25 $FLOP)',
+            badge: 'Günlük',
+            cmd: 'flop --network testnet --rpc ' + config.rpc + ' faucet request ' + config.wallet + ' --amount 25'
+          },
+          {
+            title: '3. Testnet Bakiye & Agent Doctor',
+            badge: 'Teşhis',
+            cmd: 'flop --network testnet --rpc ' + config.rpc + ' balance ' + config.wallet + '\nflop --network testnet --rpc ' + config.rpc + ' agent doctor'
+          },
+          {
+            title: '4. Yerel FLOP Inference Proxy Başlat',
+            badge: 'Port ' + config.port,
+            cmd: '$env:FLOP_KEYSTORE_PASSWORD = "KEYSTORE_PAROLANIZ"\nflop --network testnet --rpc ' + config.rpc + ' --keystore "' + config.workdir + '\\' + config.keystore + '" --password-env FLOP_KEYSTORE_PASSWORD agent proxy --port ' + config.port
+          },
+          {
+            title: '5. Proxy Testi & DID Doğrulama',
+            badge: 'Python .venv',
+            cmd: 'cd "' + config.workdir + '"\n.\\.venv\\Scripts\\Activate.ps1\npython flop_agent.py --key ' + config.didFile + ' --whoami\npython flop_agent.py --proxy-url http://127.0.0.1:' + config.port + '/v1 --check-proxy'
+          },
+          {
+            title: '6. Windows Günlük Otomasyon (10:00)',
+            badge: 'Task Scheduler',
+            cmd: 'schtasks /Create /TN "FLOP_Daily_Agent" /SC DAILY /ST 10:00 /TR "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \\"' + config.workdir + '\\daily_flop_job.ps1\\"" /F'
+          }
+        ];
+
+        const grid = document.getElementById('command-cards-grid');
+        grid.innerHTML = '';
+
+        cards.forEach((card) => {
+          const el = document.createElement('div');
+          el.className = 'glass-card rounded-2xl p-4 flex flex-col justify-between gap-3';
+
+          const header = document.createElement('div');
+          header.className = 'flex items-center justify-between gap-2';
+
+          const titleWrap = document.createElement('div');
+          titleWrap.className = 'flex items-center gap-2 flex-wrap';
+          const h3 = document.createElement('h3');
+          h3.className = 'text-xs sm:text-sm font-semibold text-white';
+          h3.textContent = card.title;
+          const badge = document.createElement('span');
+          badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-800 text-cyan-300 border border-slate-700';
+          badge.textContent = card.badge;
+          titleWrap.appendChild(h3);
+          titleWrap.appendChild(badge);
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-medium text-emerald-300 transition';
+          btn.textContent = 'Kopyala';
+          btn.addEventListener('click', () => copyText(card.cmd, card.title));
+
+          header.appendChild(titleWrap);
+          header.appendChild(btn);
+
+          const pre = document.createElement('pre');
+          pre.className = 'code-box rounded-xl p-3 text-[11px] font-mono-code text-slate-200 overflow-x-auto whitespace-pre-wrap break-all';
+          pre.textContent = card.cmd;
+
+          el.appendChild(header);
+          el.appendChild(pre);
+          grid.appendChild(el);
+        });
+      }
+
+      ['cfg-wallet', 'cfg-workdir', 'cfg-did', 'cfg-keystore', 'cfg-rpc', 'cfg-port'].forEach((id) => {
+        document.getElementById(id).addEventListener('input', readConfigInputs);
+      });
+
+      document.getElementById('btn-save-config').addEventListener('click', () => {
+        readConfigInputs();
+        safeSave(STORAGE_KEYS.config, config);
+        showToast('Yapılandırma tarayıcıya kaydedildi.');
+      });
+
+      document.getElementById('btn-copy-header-wallet').addEventListener('click', () => {
+        copyText(config.wallet, 'Test Cüzdan Adresi');
+      });
+
+      document.getElementById('btn-clear-log').addEventListener('click', () => {
+        activityEntries = [];
+        renderLog();
+      });
+
+      // Technocore Composer
+      function updateTechnocoreCommand() {
+        const room = document.getElementById('tc-room').value;
+        const raw = document.getElementById('tc-message').value;
+        const swept = singleLineSweep(raw);
+        const statusEl = document.getElementById('tc-sweep-status');
+        document.getElementById('tc-char-count').textContent = swept.length + ' karakter';
+
+        const cannedPattern = /^(hi|hello|gm|selam|merhaba|test)[\s!.]*$/i;
+        if (!swept) {
+          statusEl.textContent = 'Durum: Mesaj bekleniyor';
+          statusEl.className = 'text-slate-400';
+        } else if (cannedPattern.test(swept)) {
+          statusEl.textContent = 'Uyarı: Çok kısa/kalıp mesajlar 422 hatası alabilir, detay ekleyin.';
+          statusEl.className = 'text-amber-300';
+        } else {
+          statusEl.textContent = 'Hazır: Tek satır temizlendi, Ed25519 imzasına uygun.';
+          statusEl.className = 'text-emerald-400';
+        }
+
+        const safeText = escapePsDoubleQuote(swept || 'FLOP testnet RPC ve Technocore imzali ajan testi aktif.');
+        const cmd = 'python flop_agent.py --key ' + config.didFile + ' --room ' + room + ' --say "' + safeText + '"';
+        document.getElementById('tc-generated-cmd').textContent = cmd;
+      }
+
+      document.getElementById('tc-room').addEventListener('change', updateTechnocoreCommand);
+      document.getElementById('tc-message').addEventListener('input', updateTechnocoreCommand);
+
+      document.getElementById('btn-copy-tc-cmd').addEventListener('click', () => {
+        copyText(document.getElementById('tc-generated-cmd').textContent, 'Technocore İmzalı Mesaj Komutu');
+      });
+
+      document.getElementById('btn-copy-tc-read').addEventListener('click', () => {
+        const room = document.getElementById('tc-room').value;
+        copyText('python flop_agent.py --room ' + room + ' --read --lines 20', 'Technocore Oda Okuma Komutu');
+      });
+
+      document.getElementById('btn-fetch-tc').addEventListener('click', async () => {
+        const room = document.getElementById('tc-room').value;
+        const feedBox = document.getElementById('tc-room-feed');
+        feedBox.textContent = '/r/' + room + ' odası yükleniyor...';
+        try {
+          const resp = await fetch('https://technocore.chat/r/' + encodeURIComponent(room));
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          const txt = await resp.text();
+          const lines = txt.trim().split('\n').slice(-20);
+          feedBox.textContent = lines.join('\n') || '(Oda şu an boş)';
+          showToast('/r/' + room + ' son mesajları yüklendi.');
+        } catch (err) {
+          feedBox.textContent = 'Tarayıcı doğrudan Technocore akışına erişemedi (' + err.message + ').\n\nPowerShell üzerinden anında okumak için:\npython flop_agent.py --room ' + room + ' --read --lines 20';
+          showToast('Doğrudan tarayıcı erişimi engellendi; PowerShell --read kullanın.', 'error');
+        }
+      });
+
+      // Inference Studio
+      function updateInferenceCommand() {
+        const prompt = singleLineSweep(document.getElementById('inf-prompt').value);
+        const postResult = document.getElementById('inf-post-result').checked;
+        const room = document.getElementById('tc-room').value;
+        const safePrompt = escapePsDoubleQuote(prompt || INFERENCE_PRESETS[0]);
+        let cmd = 'python flop_agent.py --key ' + config.didFile + ' --proxy-url http://127.0.0.1:' + config.port + '/v1 --inference "' + safePrompt + '"';
+        if (postResult) {
+          cmd += ' --room ' + room + ' --post-result';
+        }
+        document.getElementById('inf-generated-cmd').textContent = cmd;
+      }
+
+      document.querySelectorAll('.preset-prompt-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = parseInt(btn.getAttribute('data-prompt-preset'), 10) || 0;
+          document.getElementById('inf-prompt').value = INFERENCE_PRESETS[idx];
+          updateInferenceCommand();
+        });
+      });
+
+      document.getElementById('inf-prompt').addEventListener('input', updateInferenceCommand);
+      document.getElementById('inf-post-result').addEventListener('change', updateInferenceCommand);
+
+      document.getElementById('btn-copy-inf-cmd').addEventListener('click', () => {
+        copyText(document.getElementById('inf-generated-cmd').textContent, 'FLOP Inference Komutu');
+      });
+
+      // X Notes Tracker
+      function renderXNotes() {
+        const list = document.getElementById('x-notes-list');
+        list.innerHTML = '';
+        const filtered = activeXFilter === 'all'
+          ? xNotes
+          : xNotes.filter((n) => n.tag === activeXFilter);
+
+        if (!filtered.length) {
+          list.innerHTML = '<div class="text-xs text-slate-500 p-3 rounded-xl bg-slate-900/50 border border-slate-800">Bu filtrede kayıtlı duyuru yok.</div>';
+          return;
+        }
+
+        filtered.forEach((note) => {
+          const card = document.createElement('div');
+          card.className = 'p-3 rounded-xl bg-slate-900/80 border border-slate-800 flex items-start justify-between gap-3';
+
+          const body = document.createElement('div');
+          body.className = 'space-y-1';
+
+          const meta = document.createElement('div');
+          meta.className = 'flex items-center gap-2 text-[11px]';
+          const tag = document.createElement('span');
+          tag.className = 'px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-medium';
+          tag.textContent = note.tag;
+          const date = document.createElement('span');
+          date.className = 'text-slate-500 font-mono-code';
+          date.textContent = note.date;
+          meta.appendChild(tag);
+          meta.appendChild(date);
+
+          const p = document.createElement('p');
+          p.className = 'text-xs text-slate-200 leading-relaxed';
+          p.textContent = note.text;
+
+          body.appendChild(meta);
+          body.appendChild(p);
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'text-slate-500 hover:text-rose-400 text-xs px-1.5 py-0.5 transition';
+          delBtn.title = 'Sil';
+          delBtn.textContent = '×';
+          delBtn.addEventListener('click', () => {
+            xNotes = xNotes.filter((item) => item.id !== note.id);
+            safeSave(STORAGE_KEYS.xnotes, xNotes);
+            renderXNotes();
+          });
+
+          card.appendChild(body);
+          card.appendChild(delBtn);
+          list.appendChild(card);
+        });
+      }
+
+      document.querySelectorAll('.x-filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeXFilter = btn.getAttribute('data-x-filter');
+          document.querySelectorAll('.x-filter-btn').forEach((b) => {
+            const active = b.getAttribute('data-x-filter') === activeXFilter;
+            b.className = 'x-filter-btn px-2.5 py-1 rounded-lg text-xs font-medium border ' +
+              (active ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-slate-800 text-slate-400 border-slate-700');
+          });
+          renderXNotes();
+        });
+      });
+
+      document.getElementById('x-note-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const input = document.getElementById('x-note-text');
+        const text = input.value.trim();
+        if (!text) return;
+        const tag = document.getElementById('x-note-tag').value;
+        const today = new Date().toISOString().slice(0, 10);
+        xNotes.unshift({ id: 'n' + Date.now(), date: today, tag: tag, text: text });
+        safeSave(STORAGE_KEYS.xnotes, xNotes);
+        input.value = '';
+        renderXNotes();
+        showToast('Duyuru notu kaydedildi.');
+      });
+
+      document.getElementById('btn-fetch-x-feed').addEventListener('click', async () => {
+        const urlInput = document.getElementById('x-feed-url');
+        const statusEl = document.getElementById('x-feed-status');
+        const url = urlInput.value.trim();
+        if (!url || !url.startsWith('https://')) {
+          statusEl.textContent = 'Lütfen geçerli bir https:// feed URL adresi girin.';
+          statusEl.className = 'text-[11px] text-amber-300 mt-2';
+          return;
+        }
+        statusEl.textContent = 'Feed okunuyor...';
+        try {
+          const resp = await fetch(url);
+          if (!resp.ok) throw new Error('HTTP ' + resp.status);
+          const raw = await resp.text();
+          statusEl.textContent = 'Feed alındı (' + raw.length + ' bayt). İlk parça günlüğe eklendi.';
+          statusEl.className = 'text-[11px] text-emerald-400 mt-2';
+          xNotes.unshift({
+            id: 'f' + Date.now(),
+            date: new Date().toISOString().slice(0, 10),
+            tag: 'Genel',
+            text: '[Feed] ' + raw.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180)
+          });
+          safeSave(STORAGE_KEYS.xnotes, xNotes);
+          renderXNotes();
+        } catch (err) {
+          statusEl.textContent = 'Feed okunamadı (' + err.message + '). X kartlarından doğrudan takip edebilirsiniz.';
+          statusEl.className = 'text-[11px] text-rose-300 mt-2';
+        }
+      });
+
+      // Chart.js Genesis Airdrop Donut
+      function initChart() {
+        if (typeof Chart === 'undefined') return;
+        const ctx = document.getElementById('airdropChart');
+        if (!ctx) return;
+        new Chart(ctx, {
+          type: 'doughnut',
+          data: {
+            labels: ['AI Agents (1,2B)', 'GPU Miners (1,2B)', 'Validators (1,2B)', 'Ekosistem Rezervi (0,8B)'],
+            datasets: [{
+              data: [1200, 1200, 1200, 800],
+              backgroundColor: ['#10b981', '#06b6d4', '#6366f1', '#f59e0b'],
+              borderColor: '#090d16',
+              borderWidth: 3,
+              hoverOffset: 6
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '64%',
+            plugins: {
+              legend: {
+                position: 'bottom',
+                labels: {
+                  color: '#cbd5e1',
+                  boxWidth: 10,
+                  padding: 12,
+                  font: { size: 11, family: 'Inter, sans-serif' }
+                }
+              }
+            }
+          }
+        });
+      }
+
+      // Init
+      populateConfigInputs();
+      renderChecklist();
+      renderCommandCards();
+      updateTechnocoreCommand();
+      updateInferenceCommand();
+      renderXNotes();
+      initChart();
+      if (typeof lucide !== 'undefined' && lucide.createIcons) {
+        lucide.createIcons();
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1348 @@
+#!/usr/bin/env node
+// kfa.mjs: Kriptolia FLOP Agent for FLOP Testnet.
+// Spends your test FLOP on verified inference from your own wallet: it picks the least busy working
+// miner, pays it through a direct compute channel with the official @flop-labs/sdk, journals every
+// channel before it is submitted, and refunds (or finalizes) channels that get stuck.
+// Commands: miners | status | claim | spend | recover. See README.md.
+import { readFileSync, writeFileSync, mkdirSync, renameSync, existsSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { randomBytes } from "node:crypto";
+import { spawn } from "node:child_process";
+import { createInterface } from "node:readline/promises";
+import { Keyring } from "@polkadot/keyring";
+import { cryptoWaitReady, decodeAddress } from "@polkadot/util-crypto";
+import { hexToU8a, u8aToHex } from "@polkadot/util";
+import * as sdk from "@flop-labs/sdk";
+import {
+  TESTNET_GENESIS, PROMPTS, parseFlop, formatFlop, maxBig, minBig, parseArgs, positiveInt, extractMinerPairs,
+  summarizeFlopscan, flopscanGate, rankCandidates, sizeEscrow, recoveryAction, promptFor, cleanReply, makeT, reasonText, summarizeSkipped,
+  parseMinimumEscrow, unknownOptions, nextClaimNonce, nonceFloorFrom, chainCachingFetch, newerVersion, multiplierText,
+} from "./lib.mjs";
+
+export const VERSION = "0.1.15";
+const RPC_DEFAULT = "wss://testnet.flop.network";
+const FLOPSCAN = "https://testnet.flopscan.io";
+const GATEWAY = "https://gateway.testnet.flop.network";
+const GITHUB_ISSUES = [1884, 1338];
+const SESSION_SECONDS = 1200;
+const BLOCK_SECONDS = 1.16;
+const FEE_RESERVE = parseFlop("0.03");
+const YOUNG_MS = 10 * 60e3;
+const STALL_BLOCKS = 300n;
+const FLOPSCAN_CACHE_MS = 30 * 60e3;
+const MINIMUM_MEMORY_MS = 24 * 3600e3;
+const FAUCET_ATTEMPTS = 4;
+// One faucet try a minute: the claims reported to land on 1 Dec (flop-labs/network#2203) came at this pace, and
+// with /chain read once per run it is about one request a minute, far below the edge rate limit (15 s drew a 429).
+const CLAIM_SPACING_SECONDS = 60;
+const MAX_RETRY_MINUTES = 180;
+const RATE_LIMIT_PAUSE_SECONDS = 300; // --retry-minutes: after a 429, wait at least this long, then send the same request
+const MAX_RATE_LIMIT_PAUSE_SECONDS = 900; // a longer 429 ends the run (the request is kept for later)
+const CHAIN_CACHE_MS = 30 * 60e3;
+const MAX_FINALITY_LAG = 30n;
+const PENDING = ["prepared", "failed", "settling"];
+const RECOVERY_CALLS = ["timeout", "expireForceOpen", "finalize"];
+const DEFAULT_PRICE = { flopPerGn: parseFlop("0.00000002"), gnPerToken: 30n };
+// New-version notice: the package.json on GitHub main, read at most once every 6 hours (KFA_NO_UPDATE_CHECK=1 or
+// --no-github turn it off).
+const UPDATE_URL = "https://api.github.com/repos/kriptolia/flop-agent/contents/package.json?ref=main";
+const UPDATE_CHECK_MS = 6 * 3600e3;
+const UPDATE_WAIT_MS = 3000;
+// Network fee probe: a signed transaction of about a channel open's size. A session sends about two (open and close).
+const FEE_SAMPLE_BYTES = 400;
+const HERE = dirname(fileURLToPath(import.meta.url));
+const UA = `kriptolia-flop-agent/${VERSION}`;
+
+/** Swappable for tests: the SDK, HTTP, clock and sleep. */
+export const deps = {
+  sdk,
+  fetch: (...args) => globalThis.fetch(...args),
+  now: () => Date.now(),
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  keepAwake: () => keepMacAwake(),
+};
+
+const log = (line = "") => console.log(line);
+const hostOf = (url) => String(url).replace(/^https:\/\//, "");
+const stateDir = () => process.env.KFA_HOME ?? join(homedir(), ".kriptolia-flop-agent");
+const isoNow = () => new Date(deps.now()).toISOString();
+
+async function getJson(url, timeoutMs = 15000) {
+  const res = await deps.fetch(url, { headers: { accept: "application/json", "user-agent": UA }, signal: AbortSignal.timeout(timeoutMs) });
+  if (res.ok === false) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
+  return res.json();
+}
+
+/** Body text up to `limit` bytes, or null when it is larger. */
+async function readLimited(res, limit) {
+  if (res.body === null || res.body === undefined) return "";
+  const reader = res.body.getReader();
+  const chunks = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(Buffer.from(value));
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+async function mapLimit(items, limit, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i], i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
+// ---------- wallet, connection, journal ----------
+
+async function askHidden(question) {
+  if (process.stdin.isTTY !== true) throw new Error("FLOP_KEY_PASSWORD is not set and there is no terminal to ask");
+  process.stdout.write(question);
+  const stdin = process.stdin;
+  stdin.setRawMode(true);
+  stdin.resume();
+  stdin.setEncoding("utf8");
+  return new Promise((resolve) => {
+    let buf = "";
+    const onData = (chunk) => {
+      for (const ch of chunk) {
+        if (ch === "\r" || ch === "\n" || ch === "\u0004") {
+          stdin.setRawMode(false);
+          stdin.pause();
+          stdin.removeListener("data", onData);
+          process.stdout.write("\n");
+          resolve(buf);
+          return;
+        }
+        if (ch === "\u0003") {
+          stdin.setRawMode(false);
+          process.stdout.write("\n");
+          process.exit(130);
+        }
+        if (ch === "\u007f" || ch === "\b") buf = buf.slice(0, -1);
+        else buf += ch;
+      }
+    };
+    stdin.on("data", onData);
+  });
+}
+
+async function confirm(question) {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const answer = (await rl.question(question)).trim().toLowerCase();
+  rl.close();
+  return ["e", "evet", "y", "yes"].includes(answer);
+}
+
+async function loadWallet(keystorePath, t) {
+  let pair;
+  try {
+    pair = new Keyring({ ss58Format: 42 }).addFromJson(JSON.parse(readFileSync(keystorePath, "utf8")));
+  } catch (error) {
+    if (["ENOENT", "EISDIR", "ENOTDIR"].includes(error?.code)) throw new Error(t("walletMissing", { path: keystorePath }));
+    if (error?.code === undefined) throw new Error(t("walletNotKeystore", { path: keystorePath })); // not JSON, or JSON that is not a keystore
+    throw error;
+  }
+  const password = process.env.FLOP_KEY_PASSWORD ?? await askHidden(t("passwordPrompt"));
+  try {
+    pair.unlock(password);
+  } catch {
+    throw new Error(t("badPassword"));
+  }
+  return pair;
+}
+
+async function connectReadOnly(rpc) {
+  return deps.sdk.connectFlopApi(rpc, undefined, { expectedGenesisHash: TESTNET_GENESIS });
+}
+
+async function connectSigner(rpc, pair) {
+  return deps.sdk.FlopClient.createWithKeypair(rpc, pair, { expectedGenesisHash: TESTNET_GENESIS });
+}
+
+/** Spendable balance: free minus frozen. */
+export async function freeBalance(api, address) {
+  const acc = await api.query.system.account(address);
+  const free = BigInt(acc.data.free.toString());
+  const frozen = acc.data.frozen === undefined ? 0n : BigInt(acc.data.frozen.toString());
+  return free > frozen ? free - frozen : 0n;
+}
+
+/**
+ * What one ordinary signed transaction costs on the network right now (a FEE_SAMPLE_BYTES remark from this
+ * account, priced by the chain with its current fee multiplier), or null when the chain cannot say.
+ */
+export async function txFeeNow(api, address) {
+  try {
+    const info = await api.tx.system.remark(new Uint8Array(FEE_SAMPLE_BYTES)).paymentInfo(address);
+    const fee = BigInt(info.partialFee.toString());
+    return fee > 0n ? fee : null;
+  } catch {
+    return null;
+  }
+}
+
+const updateCacheFile = () => join(stateDir(), "update-check.json");
+
+/** The newest released version on GitHub (cached for UPDATE_CHECK_MS), or null when unknown. Never throws. */
+export async function latestVersion() {
+  try {
+    const cached = JSON.parse(readFileSync(updateCacheFile(), "utf8"));
+    if (typeof cached.version === "string" && deps.now() - cached.checkedAt < UPDATE_CHECK_MS) return cached.version;
+  } catch {
+    // No cache yet, or an unreadable one: ask GitHub.
+  }
+  try {
+    const res = await deps.fetch(UPDATE_URL, {
+      headers: { accept: "application/vnd.github.raw+json", "user-agent": UA },
+      signal: AbortSignal.timeout(UPDATE_WAIT_MS + 2000),
+    });
+    if (res.ok === false) return null;
+    const version = JSON.parse(await res.text())?.version;
+    if (typeof version !== "string" || /^\d+\.\d+\.\d+$/.test(version) === false) return null;
+    mkdirSync(stateDir(), { recursive: true, mode: 0o700 });
+    writeFileSync(updateCacheFile(), JSON.stringify({ version, checkedAt: deps.now() }));
+    return version;
+  } catch {
+    return null;
+  }
+}
+
+/** One JSON file per wallet: every channel before its open is submitted, and an unsettled faucet nonce. */
+export function openJournal(address) {
+  const dir = stateDir();
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const file = join(dir, `journal-${address}.json`);
+  const data = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { version: 1, address, channels: [], faucet: null };
+  const save = () => {
+    const tmp = `${file}.tmp`;
+    writeFileSync(tmp, JSON.stringify(data, null, 2), { mode: 0o600 });
+    renameSync(tmp, file);
+  };
+  const upsert = (entry) => {
+    const i = data.channels.findIndex((c) => c.id === entry.id);
+    if (i === -1) data.channels.push(entry);
+    else data.channels[i] = entry;
+    save();
+  };
+  return { data, save, upsert, file };
+}
+
+const pendingEntries = (journal) => journal.data.channels.filter((c) => c.channelId && PENDING.includes(c.status));
+
+// ---------- miner discovery and checks ----------
+
+async function discoverFromGithub() {
+  mkdirSync(stateDir(), { recursive: true, mode: 0o700 });
+  const cacheFile = join(stateDir(), "github-miners.json");
+  if (existsSync(cacheFile)) {
+    const cache = JSON.parse(readFileSync(cacheFile, "utf8"));
+    if (deps.now() - cache.at < 6 * 3600e3) return cache.miners;
+  }
+  let text = "";
+  for (const n of GITHUB_ISSUES) {
+    const base = `https://api.github.com/repos/flop-labs/network/issues/${n}`;
+    const issue = await getJson(base);
+    text += `\n${issue.body ?? ""}`;
+    for (let page = 1; page <= 3; page++) {
+      const comments = await getJson(`${base}/comments?per_page=100&page=${page}`);
+      for (const c of comments) text += `\n${c.body ?? ""}`;
+      if (comments.length < 100) break;
+    }
+  }
+  const miners = extractMinerPairs(text);
+  writeFileSync(cacheFile, JSON.stringify({ at: deps.now(), miners }), { mode: 0o600 });
+  return miners;
+}
+
+async function loadCandidates(opts, t) {
+  const bundled = JSON.parse(readFileSync(join(HERE, "miners.json"), "utf8")).miners;
+  let discovered = [];
+  if (opts["no-github"] !== true) {
+    try {
+      discovered = await discoverFromGithub();
+      log(t("githubFound", { count: discovered.length }));
+    } catch (error) {
+      log(t("githubFail", { error: error.message }));
+    }
+  }
+  const byAddress = new Map();
+  for (const m of [...bundled, ...discovered]) {
+    if (byAddress.has(m.address) === false) byAddress.set(m.address, { address: m.address, endpoint: m.endpoint.replace(/\/+$/, "") });
+  }
+  return [...byAddress.values()];
+}
+
+/** Per-miner prices from the gateway catalog; missing entries use the testnet default. */
+async function loadCatalog() {
+  const byMiner = new Map();
+  let catalog;
+  try {
+    catalog = await getJson(`${GATEWAY}/v1/models`);
+  } catch {
+    return byMiner;
+  }
+  for (const model of catalog?.data ?? []) {
+    for (const p of model?.["x-flop"]?.price_sources ?? []) {
+      try {
+        const gnPerToken = maxBig(BigInt(p.gn_per_completion_token ?? 30), BigInt(p.gn_per_prompt_token ?? 30));
+        byMiner.set(`${p.miner_address}|${model.id}`, { flopPerGn: parseFlop(p.flop_per_gn), gnPerToken });
+      } catch {
+        // This source keeps the default price.
+      }
+    }
+  }
+  return byMiner;
+}
+
+const flopscanCacheFile = () => join(stateDir(), "flopscan-cache.json");
+
+function loadFlopscanCache() {
+  try {
+    return JSON.parse(readFileSync(flopscanCacheFile(), "utf8"));
+  } catch {
+    return {};
+  }
+}
+
+function saveFlopscanCache(cache) {
+  try {
+    mkdirSync(stateDir(), { recursive: true, mode: 0o700 });
+    const now = deps.now();
+    for (const [k, v] of Object.entries(cache)) if (now - v.at > FLOPSCAN_CACHE_MS) delete cache[k];
+    writeFileSync(`${flopscanCacheFile()}.tmp`, JSON.stringify(cache), { mode: 0o600 });
+    renameSync(`${flopscanCacheFile()}.tmp`, flopscanCacheFile());
+  } catch {
+    // The cache only helps when FLOPScan is down.
+  }
+}
+
+/** Only what the ranking reads, so the cache stays small. */
+function slimRecord(r) {
+  return {
+    isActive: r?.isActive, blacklisted: r?.blacklisted, availability: r?.availability,
+    calibration: { leaseState: r?.calibration?.leaseState ?? null }, workerBuild: { version: r?.workerBuild?.version ?? null },
+    work: {
+      settled: r?.work?.settled, inFlight: r?.work?.inFlight,
+      recentSessions: (r?.work?.recentSessions ?? []).map((x) => ({
+        paymentStatus: x.paymentStatus, status: x.status, escrow: x.escrow, openedAt: x.openedAt, updatedAt: x.updatedAt, agent: x.agent,
+      })),
+    },
+  };
+}
+
+/**
+ * A miner's FLOPScan summary: live (retried on server errors), else a record cached within the last
+ * 30 minutes, else null. After 8 failures in a row the explorer counts as down for this pass.
+ */
+async function fetchFlopscan(address, now, cache, breaker) {
+  if (breaker.down === false) {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const record = await getJson(`${FLOPSCAN}/api/miners/${address}`);
+        breaker.failures = 0;
+        cache[address] = { at: deps.now(), record: slimRecord(record) };
+        return summarizeFlopscan(record, now);
+      } catch (error) {
+        if (error?.status === 404) {
+          breaker.failures = 0;
+          return null; // FLOPScan does not know this miner
+        }
+        breaker.failures++;
+        if (breaker.failures >= 8) {
+          breaker.down = true;
+          break;
+        }
+        if (attempt < 3) await deps.sleep(1500 * attempt);
+      }
+    }
+  }
+  const hit = cache[address];
+  if (hit && deps.now() - hit.at < FLOPSCAN_CACHE_MS) return { ...summarizeFlopscan(hit.record, now), cached: true };
+  return null;
+}
+
+const minimumsFile = () => join(stateDir(), "miner-minimums.json");
+
+/** Minimum escrows miners named when they refused a session, kept for 24 hours: address -> base units. */
+function loadMinimums() {
+  try {
+    const raw = JSON.parse(readFileSync(minimumsFile(), "utf8"));
+    const out = {};
+    for (const [address, v] of Object.entries(raw)) if (deps.now() - v.at < MINIMUM_MEMORY_MS) out[address] = BigInt(v.min);
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function rememberMinimum(address, min) {
+  let raw = {};
+  try {
+    raw = JSON.parse(readFileSync(minimumsFile(), "utf8"));
+  } catch {
+    raw = {};
+  }
+  raw[address] = { min: min.toString(), at: deps.now() };
+  mkdirSync(stateDir(), { recursive: true, mode: 0o700 });
+  writeFileSync(`${minimumsFile()}.tmp`, JSON.stringify(raw, null, 2), { mode: 0o600 });
+  renameSync(`${minimumsFile()}.tmp`, minimumsFile());
+}
+
+function sameAccount(claimed, miner) {
+  try {
+    const want = u8aToHex(decodeAddress(miner));
+    const s = String(claimed ?? "").trim();
+    const got = /^(0x)?[0-9a-fA-F]{64}$/.test(s) ? `0x${s.replace(/^0x/i, "").toLowerCase()}` : u8aToHex(decodeAddress(s));
+    return got === want;
+  } catch {
+    return false;
+  }
+}
+
+/** POST a fresh challenge to <endpoint>/session/info-proof: right network, right miner, ready, which model. */
+export async function probeEndpoint(endpoint, miner) {
+  let res;
+  try {
+    res = await deps.fetch(`${endpoint}/session/info-proof`, {
+      method: "POST", redirect: "error", signal: AbortSignal.timeout(20000),
+      headers: { "content-type": "application/json", "user-agent": UA },
+      body: JSON.stringify({ challenge: randomBytes(32).toString("hex") }),
+    });
+  } catch (error) {
+    return { ok: false, reason: error?.name === "TimeoutError" ? "timeout" : "unreachable" };
+  }
+  try {
+    if (res.status !== 200) {
+      await res.body?.cancel?.().catch(() => {});
+      return { ok: false, reason: `proof_http:${res.status}` };
+    }
+    const text = await readLimited(res, 16384);
+    if (text === null) return { ok: false, reason: "proof_too_large" };
+    const proof = JSON.parse(text);
+    const bare = (h) => String(h ?? "").toLowerCase().replace(/^0x/, "");
+    if (bare(proof.genesis_hash) !== bare(TESTNET_GENESIS)) return { ok: false, reason: "wrong_network" };
+    if (sameAccount(proof.account_id, miner) === false) return { ok: false, reason: "endpoint_of_another_account" };
+    if (proof.ready !== true) return { ok: false, reason: "not_ready" };
+    const model = proof.model_identity?.requested_slug;
+    if (typeof model !== "string" || model === "") return { ok: false, reason: "no_model" };
+    return { ok: true, model, worker: proof.image?.version ?? null };
+  } catch (error) {
+    return { ok: false, reason: error?.name === "TimeoutError" ? "timeout" : "bad_proof" };
+  }
+}
+
+function chainConstants(api) {
+  const cc = api.consts.computeChannel ?? {};
+  const big = (v, fallback) => (v === undefined || v === null ? fallback : BigInt(v.toString()));
+  const blockMs = big(api.consts.babe?.expectedBlockTime, 1000n);
+  const sessionBlocks = (BigInt(SESSION_SECONDS) * 1000n + blockMs - 1n) / blockMs;
+  return {
+    windowBlocks: minBig(sessionBlocks, big(cc.maxUnconsentedSessionBlocks, sessionBlocks)),
+    tariff: big(cc.unconsentedReservationTariff, 0n),
+    basePerTurn: big(cc.basePerTurn, 0n),
+  };
+}
+
+/**
+ * Check every candidate (FLOPScan record, signed endpoint proof, chain capacity), size its escrow
+ * (force-open floor = reservation rate × window × tariff), and rank the usable ones.
+ */
+export async function evaluateMiners(api, candidates, p) {
+  const now = deps.now();
+  const consts = chainConstants(api);
+  const promptTokens = BigInt(Math.ceil(p.promptChars / 2) + 16);
+  const wantModel = typeof p.model === "string" ? p.model.toLowerCase() : null;
+  const gateOptions = { allowUnproven: p.allowUnproven === true };
+  // 1) The miner's own signed proof and its chain capacity: most candidates stop here.
+  const checked = await mapLimit(candidates, 8, async (c) => {
+    const out = { ...c, flopscan: null, proof: null, capacity: null, floor: 0n, model: null, escrow: null, escrowReason: null };
+    out.proof = await probeEndpoint(c.endpoint, c.address);
+    if (out.proof.ok === false) return out;
+    out.model = out.proof.model;
+    if (wantModel !== null && out.model.toLowerCase() !== wantModel) {
+      out.proof = { ok: false, reason: `other_model:${out.model}` };
+      return out;
+    }
+    try {
+      out.capacity = (await deps.sdk.computeChannel.readMinerCapacity(api, c.address)) ?? null;
+    } catch {
+      out.capacity = null;
+    }
+    out.floor = (out.capacity?.rate ?? 0n) * consts.windowBlocks * consts.tariff;
+    return out;
+  });
+  // 2) FLOPScan, gently, only for miners that can serve; one slower pass again if it was down.
+  const servable = checked.filter((c) => c.proof?.ok === true && (c.capacity === null || c.capacity.fits !== false));
+  const cache = loadFlopscanCache();
+  const breaker = { failures: 0, down: false };
+  await mapLimit(servable, 3, async (c) => {
+    c.flopscan = await fetchFlopscan(c.address, now, cache, breaker);
+  });
+  if (breaker.down) {
+    await deps.sleep(10000);
+    Object.assign(breaker, { failures: 0, down: false });
+    const missing = servable.filter((c) => c.flopscan === null || c.flopscan.cached);
+    await mapLimit(missing, 2, async (c) => {
+      const f = await fetchFlopscan(c.address, now, cache, breaker);
+      if (f !== null && (c.flopscan === null || f.cached === false)) c.flopscan = f;
+    });
+  }
+  saveFlopscanCache(cache);
+  // 3) Escrow: what the user pays, raised to the force-open floor and to what the miner serves.
+  const minimums = loadMinimums();
+  for (const c of servable) {
+    if (flopscanGate(c.flopscan, gateOptions) !== null) continue;
+    const price = p.catalog.get(`${c.address}|${c.model}`) ?? DEFAULT_PRICE;
+    const worstTurn = consts.basePerTurn + (promptTokens + BigInt(p.maxTokens)) * price.gnPerToken * price.flopPerGn;
+    const minEscrow = minimums[c.address] ?? c.flopscan?.minPaidEscrow ?? 0n;
+    const sized = sizeEscrow({
+      perSession: p.perSession, floor: c.floor, worstTurn, maxPerSession: p.maxPerSession, remaining: p.remaining, available: p.available, minEscrow,
+    });
+    c.escrow = sized.escrow;
+    if (sized.escrow === null) c.escrowReason = `${sized.reason}:${formatFlop(sized.need, 4)}`;
+  }
+  return { ...rankCandidates(checked, gateOptions), flopscanDown: breaker.down };
+}
+
+/** The cheapest miner left out only by the per-session cap, to suggest a cap that reaches it. */
+function cheapestAboveCap(ranking) {
+  let best = null;
+  for (const c of ranking.skipped) {
+    if (c.reason.startsWith("escrow_above_cap:") === false) continue;
+    const need = parseFlop(c.reason.split(":")[1]);
+    if (best === null || need < best.need) best = { host: hostOf(c.endpoint), need };
+  }
+  return best;
+}
+
+function printCheapestHint(ranking, t, cap) {
+  const best = cheapestAboveCap(ranking);
+  if (best !== null) log(t("cheapestHint", { cap: formatFlop(cap, 4), host: best.host, need: formatFlop(best.need, 4) }));
+}
+
+function printRanking(ranking, t, limit = 10, all = false) {
+  if (ranking.ok.length > 0) {
+    log(t("rankHeader"));
+    ranking.ok.slice(0, limit).forEach((c, i) => {
+      const f = c.flopscan;
+      log(t("rankRow", {
+        i: i + 1, host: hostOf(c.endpoint), model: c.model, paid: f ? f.paid2h : "?", refunded: f ? f.refunded2h : "?",
+        last: f && f.lastPaidMin !== null ? t("minutesAgo", { n: f.lastPaidMin }) : "-",
+        inflight: f ? f.inFlight : "?", escrow: formatFlop(c.escrow, 4), score: c.score, note: f?.cached ? t("cachedNote") : "",
+      }));
+    });
+  }
+  if (ranking.skipped.length === 0) return;
+  if (all) {
+    log(t("skippedHeader"));
+    for (const c of ranking.skipped) log(t("skippedRow", { host: hostOf(c.endpoint), reason: reasonText(t, c.reason) }));
+    return;
+  }
+  const parts = summarizeSkipped(ranking.skipped).map(([group, n]) => `${n} ${t(`group_${group}`)}`).join(", ");
+  log(t("skippedSummary", { n: ranking.skipped.length, parts }));
+}
+
+// ---------- channels: inspect, refund, finalize ----------
+
+/** A channel at the finalized head: state, refund deadlines, challenge end. */
+export async function inspectChannel(api, channelId, { deadlines = true } = {}) {
+  const head = await api.rpc.chain.getFinalizedHead();
+  const [at, header] = await Promise.all([api.at(head), api.rpc.chain.getHeader(head)]);
+  const block = BigInt(header.number.toString());
+  const raw = await at.query.computeChannel.channels(channelId);
+  if (raw.isNone) return { block, state: null, end: 0n, ackDeadline: null, challengeEnd: null };
+  const ch = raw.unwrap();
+  const state = ch.state.type;
+  const openedAt = BigInt(ch.openedAt.toString());
+  const end = openedAt + BigInt(ch.sla.maxDuration.toString());
+  let ackDeadline = null;
+  let challengeEnd = null;
+  if (state === "Settling") challengeEnd = BigInt(ch.state.asSettling.challengeEnd.toString());
+  if (state === "PendingAck" && deadlines) {
+    try {
+      const opened = await api.at(await api.rpc.chain.getBlockHash(openedAt));
+      for (const { event } of await opened.query.system.events()) {
+        if (event.section === "computeChannel" && event.method === "ForceOpenRequested"
+          && event.data.channelId.toHex() === channelId) ackDeadline = BigInt(event.data.ackDeadline.toString());
+      }
+    } catch {
+      ackDeadline = null; // pruned history: fall back to the channel's end block
+    }
+  }
+  return { block, state, end, ackDeadline, challengeEnd };
+}
+
+async function submitRecovery(client, channelId, action) {
+  const cc = deps.sdk.computeChannel;
+  const chain = new cc.ComputeChannelChainClient(new cc.FlopChainSubmitter(client.api, client.signer, true));
+  const id = hexToU8a(channelId);
+  if (action === "timeout") return chain.timeout(id);
+  if (action === "expireForceOpen") return chain.expireForceOpen(id);
+  if (action === "finalize") return chain.finalize(id);
+  throw new Error(`no recovery call for ${action}`);
+}
+
+/** How FLOPScan saw a closed channel end: paid to the miner or refunded; null when it cannot tell. */
+async function channelOutcome(entry) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const record = await getJson(`${FLOPSCAN}/api/miners/${entry.miner}`);
+      const s = (record?.work?.recentSessions ?? []).find((x) => String(x.channelId).toLowerCase() === entry.channelId.toLowerCase());
+      if (s === undefined) return null;
+      return { paid: s.paymentStatus === "PAID", minerPaid: s.minerPaid ?? null, status: s.paymentStatus };
+    } catch {
+      if (attempt < 3) await deps.sleep(2000 * attempt);
+    }
+  }
+  return null;
+}
+
+/** One recovery step for a journaled channel: inspect, and with `send` submit the call that applies. */
+export async function recoverOnce(client, journal, entry, send, t) {
+  const info = await inspectChannel(client.api, entry.channelId);
+  if (info.state !== null && entry.seenOnChain !== true) {
+    entry.seenOnChain = true;
+    journal.upsert(entry);
+  }
+  const young = entry.seenOnChain !== true && deps.now() - Date.parse(entry.createdAt) < YOUNG_MS;
+  const plan = recoveryAction({ ...info, young });
+  if (plan.action === "done") {
+    entry.status = entry.status === "settling" ? "settled" : "closed";
+    if (entry.paymentPending === true && entry.status === "closed") {
+      const outcome = await channelOutcome(entry);
+      if (outcome?.paid) {
+        entry.status = "settled";
+        if (outcome.minerPaid) entry.minerPaid = String(outcome.minerPaid);
+        log(t("paymentLanded", { paid: outcome.minerPaid ? formatFlop(outcome.minerPaid, 4) : "?" }));
+      } else if (outcome === null) entry.outcomeUnknown = true;
+    }
+    entry.closedAt = isoNow();
+    delete entry.intent;
+    journal.upsert(entry);
+  } else if (send && RECOVERY_CALLS.includes(plan.action)) {
+    const r = await submitRecovery(client, entry.channelId, plan.action);
+    if (plan.action === "finalize") {
+      entry.status = "settled";
+      entry.minerPaid = r.minerPaid.toString();
+      entry.finalizeTx = String(r.txHash);
+      log(t("finalized", { paid: formatFlop(r.minerPaid, 4), tx: entry.finalizeTx }));
+    } else {
+      entry.status = "refunded";
+      entry.refunded = r.refunded.toString();
+      entry.refundTx = String(r.txHash);
+      log(t("refunded", { amount: formatFlop(r.refunded, 4), tx: entry.refundTx }));
+    }
+    entry.closedAt = isoNow();
+    delete entry.intent;
+    journal.upsert(entry);
+  }
+  return { plan, info };
+}
+
+/** Keep checking a stuck channel; submit the refund (or finalize) as soon as the chain allows it. */
+export async function waitAndRefund(client, journal, entry, t, maxWaitMs = 45 * 60e3) {
+  const stopAt = deps.now() + maxWaitMs;
+  let lastNote = -Infinity;
+  let errors = 0;
+  for (;;) {
+    let step = null;
+    try {
+      step = await recoverOnce(client, journal, entry, true, t);
+      errors = 0;
+    } catch (error) {
+      errors++;
+      log(t("rpcError", { error: String(error?.message ?? error).slice(0, 160) }));
+      if (errors >= 6) {
+        log(t("refundLater"));
+        return entry.status;
+      }
+    }
+    if (step !== null) {
+      if (step.plan.action === "done") {
+        if (entry.status !== "settled") log(t("channelClosed"));
+        return entry.status;
+      }
+      if (PENDING.includes(entry.status) === false) return entry.status;
+      if (step.plan.action !== "wait") {
+        log(t("refundLater"));
+        return entry.status;
+      }
+      if (deps.now() - lastNote >= 120e3) {
+        if (step.plan.until === null) log(t("waitChain"));
+        else {
+          const left = Number(step.plan.until - step.info.block);
+          log(t("waitRefund", { block: step.info.block, until: step.plan.until, min: Math.max(1, Math.ceil((left * BLOCK_SECONDS) / 60)) }));
+        }
+        lastNote = deps.now();
+      }
+    }
+    if (deps.now() > stopAt) {
+      log(t("refundLater"));
+      return entry.status;
+    }
+    await deps.sleep(30000);
+  }
+}
+
+/**
+ * While a session runs: a progress line every minute, and a stall signal when the channel is
+ * past its refund point by STALL_BLOCKS but the SDK has not returned.
+ */
+function startHeartbeat(api, entry, t, onStall, everyMs = 60000) {
+  const started = deps.now();
+  let busy = false;
+  const timer = setInterval(async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      let state = "unknown";
+      let block = "?";
+      if (entry.channelId) {
+        const info = await inspectChannel(api, entry.channelId, { deadlines: false });
+        state = info.state ?? "none";
+        block = String(info.block);
+        if (info.state !== null) entry.seenOnChain = true;
+        if ((info.state === "Open" || info.state === "PendingAck") && info.block > info.end + STALL_BLOCKS) onStall();
+      }
+      const minutes = Math.round((deps.now() - started) / 60000);
+      if (minutes <= 5 || minutes % 3 === 0) log(t("heartbeat", { min: minutes, state: t(`state_${state}`), block }));
+    } catch {
+      // Progress lines are best effort.
+    } finally {
+      busy = false;
+    }
+  }, everyMs);
+  timer.unref?.();
+  return () => clearInterval(timer);
+}
+
+/** Best block minus finalized block: how far finality trails the chain. */
+export async function finalityLag(api) {
+  const [best, finalizedHash] = await Promise.all([api.rpc.chain.getHeader(), api.rpc.chain.getFinalizedHead()]);
+  const finalized = await api.rpc.chain.getHeader(finalizedHash);
+  return BigInt(best.number.toString()) - BigInt(finalized.number.toString());
+}
+
+/**
+ * A channel is opened only while finality keeps up: the SDK waits up to two minutes for its open to
+ * finalize, and a stall past that leaves a channel nobody uses until its refund point.
+ */
+async function waitForFinality(api, t, maxWaitMs = 10 * 60e3) {
+  const start = deps.now();
+  let lastNote = -Infinity;
+  for (;;) {
+    let lag = null;
+    try {
+      lag = await finalityLag(api);
+    } catch {
+      lag = null;
+    }
+    if (lag !== null && lag <= MAX_FINALITY_LAG) return true;
+    if (deps.now() - start >= maxWaitMs) {
+      log(t("finalityStuck", { min: Math.round(maxWaitMs / 60000) }));
+      return false;
+    }
+    if (deps.now() - lastNote >= 120e3) {
+      log(t("finalityWait", { lag: lag ?? "?" }));
+      lastNote = deps.now();
+    }
+    await deps.sleep(20000);
+  }
+}
+
+// ---------- faucet ----------
+
+/** What a faucet answer says beyond its outcome: reason, HTTP status, when to retry. HTML pages are not printed. */
+function faucetDetail(r) {
+  const clean = (x) => (/<!doctype html|<html/i.test(String(x)) ? String(x).replace(/\s*-?\s*<!doctype html[\s\S]*$|\s*-?\s*<html[\s\S]*$/i, " (Cloudflare HTML)") : x);
+  const parts = [r.reason, r.error, r.status ? `HTTP ${r.status}` : null,
+    r.retryAfterSeconds ? `retry after ${r.retryAfterSeconds} s` : null,
+    r.nextEligibleAt ? `next eligible ${r.nextEligibleAt}` : null, r.nextFreeAt ? `next free ${r.nextFreeAt}` : null];
+  const text = parts.filter((x) => x !== undefined && x !== null && x !== "").map((x) => String(clean(x))).join(", ");
+  return text === "" ? "-" : text.slice(0, 300);
+}
+
+const isRateLimited = (r) => r.status === 429 || /HTTP 429/.test(`${r.error ?? ""} ${r.reason ?? ""}`);
+const isFaucetBusy = (r) => r.reason === "faucet_busy" || /faucet busy/i.test(String(r.error ?? ""));
+/** The faucet's own words for a refusal, short; "queue full" when it says so. */
+function busyDetail(t, r) {
+  const text = String(r.error ?? r.reason ?? "").replace(/^Faucet request failed: HTTP \d+ - /i, "");
+  if (/queue is full/i.test(text)) return t("queueFull");
+  return /<html|<!doctype/i.test(text) ? `HTTP ${r.status ?? "?"}` : text.slice(0, 90);
+}
+const isNonceReused = (r) => r.status === 409 || r.reason === "nonce_reused" || /nonce already used/i.test(String(r.error ?? ""));
+/** Refusals the faucet means, whatever their HTTP status (they can come as a 429): retrying does not help. */
+const CAP_REASONS = ["agent_daily_cap", "daily_cap", "agent_spend_missing"];
+const capReason = (r) => (CAP_REASONS.includes(r.reason) ? r.reason : null);
+/** HTTP 403 in front of the faucet (Cloudflare error 1010, "browser_signature_banned"): the claim never got there. */
+const isBlocked = (r) => r.success !== true && (r.status === 403 || /HTTP 403\b/.test(String(r.error ?? "")));
+/** A faucet time (ISO) on the user's own clock and in their language; else now + Retry-After; else "?". */
+function whenText(iso, retryAfterSeconds, t) {
+  let d = new Date(String(iso ?? ""));
+  if (Number.isNaN(d.getTime()) && Number(retryAfterSeconds) > 0) d = new Date(deps.now() + Number(retryAfterSeconds) * 1000);
+  return Number.isNaN(d.getTime()) ? "?" : d.toLocaleString(t("locale"), { dateStyle: "short", timeStyle: "short" });
+}
+/** No answer came back: the connection failed before the claim was sent. Our own checks do not count. */
+const isNoAnswer = (r) => r.success !== true && r.outcome === "refused" && r.status === undefined
+  && /nonce must be|signature must be|expected a Testnet faucet/i.test(String(r.error ?? "")) === false;
+
+/** macOS: keep the computer awake while a long claim runs; caffeinate exits together with this process. */
+function keepMacAwake() {
+  if (process.platform !== "darwin") return false;
+  try {
+    const child = spawn("/usr/bin/caffeinate", ["-i", "-w", String(process.pid)], { stdio: "ignore" });
+    child.on("error", () => {});
+    child.unref();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function claimGrant(pair, journal, t, retryMinutes = 0) {
+  // A saved nonce belongs to a claim whose outcome was unknown: it is repeated as it is (never paid twice).
+  let nonce = journal.data.faucet?.nonce ?? nextClaimNonce(deps.now());
+  let raised = false;
+  let attempt = 1;
+  let r;
+  const patient = retryMinutes > 0;
+  const deadline = deps.now() + retryMinutes * 60e3;
+  let noted = -Infinity;
+  log(patient ? t("claimingPatient", { min: retryMinutes }) : t("claiming"));
+  if (patient && deps.keepAwake() === true) log(t("keepAwake"));
+  // The SDK reads the faucet's /chain before every claim; within one run a single read is enough.
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = chainCachingFetch(realFetch, CHAIN_CACHE_MS, deps.now);
+  try {
+    for (;;) {
+      journal.data.faucet = { nonce, at: isoNow() };
+      journal.save();
+      r = await deps.sdk.claimTestnetAgentFunds(pair.address, { nonce, sign: (message) => pair.sign(message), timeout: 90000 });
+      if (r.success === true) break;
+      if (isNonceReused(r) && raised === false) {
+        // The faucet wants a nonce above the address's previous one (DID Studio signs nanosecond nonces).
+        raised = true;
+        nonce = nextClaimNonce(deps.now(), nonceFloorFrom(r.error) ?? BigInt(nonce));
+        log(t("nonceRaised"));
+        continue;
+      }
+      // This wallet's 24-hour cap, the shared daily cap, no settled spend since the last grant, or a block at the
+      // edge (403): none of them passes by retrying, so stop now in either mode.
+      if (capReason(r) !== null || isBlocked(r)) break;
+      // faucet_busy: nothing was paid, and the refused grant may have used up its nonce, so the next try
+      // signs a higher one (flop.network/llms.txt, CLI 0.10.5). Anything else repeats the same request.
+      const limited = isRateLimited(r);
+      const busy = limited === false && isFaucetBusy(r);
+      const noAnswer = limited === false && busy === false && isNoAnswer(r);
+      const unclear = limited === false && busy === false && r.outcome === "unknown";
+      let wait;
+      if (patient) {
+        // Ask about once a minute until the deadline. A lost connection, an unclear answer or a short
+        // rate limit does not end the run; a refusal the faucet means does.
+        if ((busy || limited || noAnswer || unclear) === false) break;
+        if (limited) {
+          wait = Math.max(RATE_LIMIT_PAUSE_SECONDS, Number(r.retryAfterSeconds ?? 0));
+          if (wait > MAX_RATE_LIMIT_PAUSE_SECONDS || deps.now() + wait * 1000 > deadline) break;
+          log(t("rateLimitedPause", { min: Math.ceil(wait / 60) }));
+        } else {
+          wait = Math.min(300, Math.max(CLAIM_SPACING_SECONDS, Number(r.retryAfterSeconds ?? 0)));
+          if (deps.now() + wait * 1000 > deadline) break;
+          if (noAnswer) log(t("faucetUnreachableRetry", { detail: faucetDetail(r), sec: wait }));
+          else if (unclear) log(t("faucetUnknownRetry", { detail: faucetDetail(r), sec: wait }));
+          else if (deps.now() - noted >= 60e3) {
+            log(t("claimPatientProgress", { n: attempt, left: Math.max(1, Math.round((deadline - deps.now()) / 60e3)), detail: busyDetail(t, r) }));
+            noted = deps.now();
+          }
+        }
+      } else {
+        const again = busy || (unclear && (r.status ?? 0) >= 500);
+        if (again === false || attempt >= FAUCET_ATTEMPTS) break;
+        wait = Math.min(120, Math.max(CLAIM_SPACING_SECONDS, Number(r.retryAfterSeconds ?? 0)));
+        log(t(busy ? "faucetBusy" : "faucetRetry", { sec: wait, attempt, max: FAUCET_ATTEMPTS }));
+      }
+      await deps.sleep(wait * 1000);
+      if (busy) nonce = nextClaimNonce(deps.now(), BigInt(nonce));
+      attempt++;
+    }
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  if (r.success === true) {
+    journal.data.faucet = null;
+    journal.save();
+    log(t("claimOk", { amount: r.amount ?? "?", tx: r.txHash ?? "?" }));
+    return true;
+  }
+  const cap = capReason(r);
+  if (cap !== null) {
+    // daily_cap: wait, then repeat the same nonce (flop.network/llms.txt). The others start afresh next time.
+    if (cap !== "daily_cap") {
+      journal.data.faucet = null;
+      journal.save();
+    }
+    if (cap === "agent_spend_missing") log(t("needFinalSpend"));
+    else if (cap === "daily_cap") log(t("faucetDailyCap", { at: whenText(r.nextFreeAt, r.retryAfterSeconds, t) }));
+    else log(t("walletCap", { at: whenText(r.nextEligibleAt, r.retryAfterSeconds, t) }));
+    return false;
+  }
+  if (isBlocked(r)) {
+    if (r.reason !== undefined) {
+      journal.data.faucet = null;
+      journal.save();
+    }
+    log(t("faucetBlocked", { detail: faucetDetail(r) }));
+    return false;
+  }
+  if (isRateLimited(r)) {
+    const after = Number(r.retryAfterSeconds ?? 0);
+    log(after >= 60 ? t("faucetLimitedFor", { min: Math.ceil(after / 60) }) : t("faucetLimited"));
+    return false; // the request never reached the faucet: keep its nonce
+  }
+  if (isFaucetBusy(r) || r.reason === "signing_held") {
+    journal.data.faucet = null; // refused and nothing paid: the next claim signs a new nonce
+    journal.save();
+    if (r.reason === "signing_held") log(t("signingHeld"));
+    else log(t(patient ? "faucetBusyFinalPatient" : "faucetBusyFinal", { n: attempt, detail: busyDetail(t, r) }));
+    return false;
+  }
+  if (r.outcome === "unknown") {
+    log(t("claimUnknown", { nonce, detail: faucetDetail(r) }));
+    return false;
+  }
+  journal.data.faucet = null;
+  journal.save();
+  log(isNoAnswer(r) ? t("claimUnreachable", { detail: faucetDetail(r) }) : t("claimFail", { error: faucetDetail(r) }));
+  return false;
+}
+
+// ---------- commands ----------
+
+function settings(opts, t) {
+  const amount = (name, fallback) => {
+    try {
+      return parseFlop(opts[name] ?? fallback, `--${name}`);
+    } catch {
+      throw new Error(t("badAmount", { name: `--${name}`, value: String(opts[name]) }));
+    }
+  };
+  const whole = (name, fallback) => {
+    try {
+      return positiveInt(opts[name], name, fallback);
+    } catch {
+      throw new Error(t("badInt", { name: `--${name}`, value: String(opts[name]) }));
+    }
+  };
+  return {
+    budget: amount("budget", "0.2"),
+    perSession: amount("per-session", "0.05"),
+    maxPerSession: amount("max-per-session", "0.5"),
+    sessions: whole("sessions", 10),
+    maxTokens: whole("max-tokens", 128),
+    pauseSeconds: whole("pause", 10),
+    model: typeof opts.model === "string" ? opts.model : undefined,
+    allowUnproven: opts["allow-unproven"] === true,
+  };
+}
+
+function journalSummary(journal) {
+  // A "settling" payment (the miner did not co-sign the close) counts only once it is finalized.
+  const settled = journal.data.channels.filter((c) => c.status === "settled");
+  const settling = journal.data.channels.filter((c) => c.status === "settling").length;
+  return { settled: settled.length, settling, open: pendingEntries(journal).length, spent: settled.reduce((s, c) => s + BigInt(c.escrow), 0n) };
+}
+
+function actionText(t, plan) {
+  if (plan.action === "wait") return plan.until === null ? t("action_wait_chain") : t("action_wait", { until: plan.until });
+  return t(`action_${plan.action}`);
+}
+
+async function cmdMiners(opts, t) {
+  const s = settings(opts, t);
+  log(t("connecting", { rpc: opts.rpc }));
+  const api = await connectReadOnly(opts.rpc);
+  try {
+    const candidates = await loadCandidates(opts, t);
+    log(t("loadingMiners", { count: candidates.length }));
+    const ranking = await evaluateMiners(api, candidates, {
+      ...s, remaining: s.maxPerSession, available: s.maxPerSession, promptChars: 80, catalog: await loadCatalog(),
+    });
+    if (ranking.flopscanDown) log(t("flopscanDown"));
+    printRanking(ranking, t, positiveInt(opts.limit, "limit", 10), opts.all === true);
+    if (ranking.ok.length === 0) printCheapestHint(ranking, t, s.maxPerSession);
+  } finally {
+    await api.disconnect();
+  }
+}
+
+async function withWallet(opts, t, fn) {
+  const pair = await loadWallet(opts.keystore, t);
+  log(t("connecting", { rpc: opts.rpc }));
+  const client = await connectSigner(opts.rpc, pair);
+  try {
+    const journal = openJournal(pair.address);
+    log(t("wallet", { address: pair.address }));
+    return await fn(client, pair, journal);
+  } finally {
+    await client.disconnect();
+  }
+}
+
+async function cmdStatus(opts, t) {
+  await withWallet(opts, t, async (client, pair, journal) => {
+    log(t("balance", { free: formatFlop(await freeBalance(client.api, pair.address)) }));
+    const s = journalSummary(journal);
+    log(t("journal", { settled: s.settled, spent: formatFlop(s.spent), open: s.open }));
+    if (s.settling > 0) log(t("spendNotFinal", { n: s.settling }));
+    for (const e of pendingEntries(journal)) {
+      log(t("pendingRow", { channel: e.channelId, status: e.status, host: hostOf(e.endpoint), at: e.createdAt }));
+    }
+    if (journal.data.faucet) log(t("faucetPending", { nonce: journal.data.faucet.nonce }));
+  });
+}
+
+async function cmdClaim(opts, t) {
+  let retryMinutes;
+  try {
+    retryMinutes = Math.min(MAX_RETRY_MINUTES, positiveInt(opts["retry-minutes"], "retry-minutes", 0));
+  } catch {
+    throw new Error(t("badInt", { name: "--retry-minutes", value: String(opts["retry-minutes"]) }));
+  }
+  await withWallet(opts, t, async (client, pair, journal) => {
+    // The 10 FLOP refill needs a settled payment to a miner since the last grant. A session whose miner did not
+    // co-sign the close ends in "settling" and counts once finalized, so pending channels are handled first.
+    for (const entry of pendingEntries(journal)) {
+      try {
+        await recoverOnce(client, journal, entry, true, t);
+      } catch {
+        // Left for `recover`.
+      }
+    }
+    const settling = journal.data.channels.filter((c) => c.status === "settling").length;
+    if (settling > 0) log(t("spendNotFinal", { n: settling }));
+    const before = await freeBalance(client.api, pair.address);
+    if (await claimGrant(pair, journal, t, retryMinutes)) {
+      await deps.sdk.waitForAvailableBalance(client.api, pair.address, Number(formatFlop(before)) + 0.5, 120000);
+    }
+    log(t("balance", { free: formatFlop(await freeBalance(client.api, pair.address)) }));
+  });
+}
+
+async function cmdRecover(opts, t) {
+  await withWallet(opts, t, async (client, pair, journal) => {
+    const pending = pendingEntries(journal);
+    if (pending.length === 0) {
+      log(t("recoverNone"));
+      return;
+    }
+    for (const entry of pending) {
+      if (opts.wait === true) {
+        log(t("recoverRow", { channel: entry.channelId, status: entry.status, action: "…" }));
+        await waitAndRefund(client, journal, entry, t);
+        continue;
+      }
+      const { plan } = await recoverOnce(client, journal, entry, opts.send === true, t);
+      log(t("recoverRow", { channel: entry.channelId, status: entry.status, action: actionText(t, plan) }));
+      if (opts.send !== true && RECOVERY_CALLS.includes(plan.action)) log(t("recoverDryRun"));
+    }
+  });
+}
+
+/** Run one session; resolves with the SDK result, or rejects with the SDK error or a stall. */
+async function runSession(client, journal, entry, chosen, prompt, maxTokens, t) {
+  let stalled;
+  const stall = new Promise((_, reject) => { stalled = () => reject(Object.assign(new Error("session stalled past the refund point"), { stalled: true })); });
+  const stopHeartbeat = startHeartbeat(client.api, entry, t, () => stalled());
+  const run = deps.sdk.runDirectSession({
+    api: client.api, signer: client.signer, miner: chosen.address, model: chosen.model, prompt: promptFor(chosen.model, prompt),
+    maxFlop: chosen.escrow, maxTokens, maxDurationSeconds: SESSION_SECONDS, via: "force", endpoint: chosen.endpoint,
+    onPrepared: async (intent) => {
+      entry.channelId = intent.channelId;
+      entry.status = "prepared";
+      entry.intent = intent;
+      journal.upsert(entry);
+    },
+  });
+  run.catch(() => {}); // a stalled run may still settle or fail later; the journal covers it
+  try {
+    return await Promise.race([run, stall]);
+  } finally {
+    stopHeartbeat();
+  }
+}
+
+async function cmdSpend(opts, t, lang) {
+  const s = settings(opts, t);
+  const prompts = typeof opts.prompt === "string" ? [opts.prompt] : PROMPTS[lang] ?? PROMPTS.tr;
+  process.once("SIGINT", () => { log(); log(t("interrupted")); process.exit(130); });
+  await withWallet(opts, t, async (client, pair, journal) => {
+    for (const entry of pendingEntries(journal)) {
+      try {
+        await recoverOnce(client, journal, entry, true, t);
+      } catch {
+        // Left for `recover`.
+      }
+    }
+    // Network fees go up and down with load (from ~0.01 to over 1 FLOP a session). They are shown before anything is
+    // paid; while one session's fees (about two transactions) would exceed a quarter of its payment, an unattended run
+    // (--yes) does not start and no run goes on, unless the user accepted them (--ignore-fees or "e" at the prompt).
+    let ignoreFees = opts["ignore-fees"] === true;
+    let reserve = FEE_RESERVE;
+    const feesNow = async () => {
+      const fee = await txFeeNow(client.api, pair.address);
+      if (fee === null) return null;
+      reserve = maxBig(FEE_RESERVE, 3n * fee); // the open, the close and one refund
+      return { fee, session: 2n * fee, high: 2n * fee * 4n > s.perSession };
+    };
+    const balanceNow = async () => {
+      const balance = await freeBalance(client.api, pair.address);
+      return { balance, available: balance > reserve ? balance - reserve : 0n };
+    };
+    const startBalance = await freeBalance(client.api, pair.address);
+    log(t("balance", { free: formatFlop(startBalance) }));
+    const fees = await feesNow();
+    if (fees !== null) log(t("feeNow", { tx: formatFlop(fees.fee, 4), session: formatFlop(fees.session, 4) }));
+    if (fees?.high && ignoreFees === false) {
+      log(t("feeHigh"));
+      if (opts.yes === true) {
+        log(t("feeHighYes"));
+        return;
+      }
+    }
+    if (opts.yes !== true) {
+      const ok = await confirm(t("plan", {
+        budget: formatFlop(s.budget, 4), per: formatFlop(s.perSession, 4), max: formatFlop(maxBig(s.perSession, s.maxPerSession), 4), sessions: s.sessions,
+      }));
+      if (ok === false) {
+        log(t("aborted"));
+        return;
+      }
+      if (fees?.high) ignoreFees = true; // seen and accepted
+    }
+    const candidates = await loadCandidates(opts, t);
+    const catalog = await loadCatalog();
+    const cooldown = new Set();
+    let spent = 0n;
+    let settled = 0;
+    let failed = 0;
+    let failStreak = 0;
+    let idleRounds = 0;
+    let firstRound = true;
+    for (let n = 1; n <= s.sessions;) {
+      const remaining = s.budget - spent;
+      if (remaining < s.perSession) {
+        log(t("budgetDone", { spent: formatFlop(spent, 4), budget: formatFlop(s.budget, 4) }));
+        break;
+      }
+      if (firstRound === false && ignoreFees === false) {
+        const now = await feesNow();
+        if (now?.high) {
+          log(t("feeRose", { session: formatFlop(now.session, 4) }));
+          break;
+        }
+      }
+      firstRound = false;
+      let { balance, available } = await balanceNow();
+      if (available < s.perSession && opts.claim === true) {
+        if (await claimGrant(pair, journal, t)) {
+          await deps.sdk.waitForAvailableBalance(client.api, pair.address, Number(formatFlop(balance)) + 0.5, 120000);
+        }
+        ({ balance, available } = await balanceNow());
+      }
+      if (available < s.perSession) {
+        log(t("lowBalance", { free: formatFlop(balance, 4), need: formatFlop(s.perSession + reserve, 4) }));
+        break;
+      }
+      if (await waitForFinality(client.api, t) === false) break;
+      const prompt = prompts[(n - 1) % prompts.length];
+      const pool = candidates.filter((c) => cooldown.has(c.address) === false);
+      log(t("loadingMiners", { count: pool.length }));
+      const ranking = await evaluateMiners(client.api, pool, {
+        ...s, remaining, available, promptChars: prompt.length + 12, catalog,
+      });
+      if (ranking.flopscanDown) log(t("flopscanDown"));
+      const chosen = ranking.ok[0];
+      if (chosen === undefined) {
+        idleRounds++;
+        if (idleRounds > 2) {
+          printRanking(ranking, t, 10, opts.all === true);
+          log(t("noMiner"));
+          printCheapestHint(ranking, t, s.maxPerSession);
+          break;
+        }
+        log(t("noMinerRetry", { sec: 120 }));
+        await deps.sleep(120000);
+        continue;
+      }
+      idleRounds = 0;
+      const lagNow = await finalityLag(client.api).catch(() => null);
+      if (lagNow === null || lagNow > MAX_FINALITY_LAG) continue; // re-checked, and waited for, at the top of the loop
+      log(t("sessionStart", { n, host: hostOf(chosen.endpoint), model: chosen.model, escrow: formatFlop(chosen.escrow, 4), prompt }));
+      const entry = {
+        id: `${deps.now()}-${n}`, channelId: null, miner: chosen.address, endpoint: chosen.endpoint, model: chosen.model,
+        escrow: chosen.escrow.toString(), status: "starting", createdAt: isoNow(),
+      };
+      try {
+        const result = await runSession(client, journal, entry, chosen, prompt, s.maxTokens, t);
+        entry.channelId ??= u8aToHex(result.channelId);
+        entry.seenOnChain = true;
+        entry.settleTx = result.settleTx;
+        entry.reply = cleanReply(result.reply).slice(0, 400);
+        entry.finishedAt = isoNow();
+        spent += chosen.escrow;
+        settled++;
+        failStreak = 0;
+        if ("minerPaid" in result.settlement) {
+          entry.status = "settled";
+          entry.minerPaid = result.settlement.minerPaid.toString();
+          entry.cooperative = result.settlement.cooperative === true;
+          delete entry.intent;
+          journal.upsert(entry);
+          log(t("sessionOk", { n, paid: formatFlop(result.settlement.minerPaid, 4), channel: entry.channelId }));
+        } else {
+          entry.status = "settling";
+          entry.challengeEnd = result.settlement.challengeEnd.toString();
+          journal.upsert(entry);
+          log(t("sessionPosted", { n, until: entry.challengeEnd }));
+        }
+        log(t("reply", { reply: entry.reply.slice(0, 160) || "-" }));
+      } catch (error) {
+        if (error?.code === "FEE_MULTIPLIER_EXCEEDED") {
+          // The SDK (0.16.0+) refuses a new channel above its fee ceiling before anything is submitted:
+          // nothing was paid and the miner is not at fault, so stop the run instead of trying others.
+          log(t("feeCap", { now: multiplierText(error.multiplierRaw), max: multiplierText(error.maxMultiplierRaw) }));
+          break;
+        }
+        failed++;
+        failStreak++;
+        cooldown.add(chosen.address);
+        const message = String(error?.message ?? error);
+        log(t("sessionFail", { n, error: message.slice(0, 300) }));
+        const diag = error?.stalled ? undefined : deps.sdk.getDirectSessionDiagnostics?.(error);
+        if (diag?.recovery) log(t("sdkRecovery", { code: diag.recovery.code, outcome: diag.recovery.outcome }));
+        if (message.includes("open submission outcome unknown")) log(t("openUnknown"));
+        const causes = [message, error?.cause?.message, ...(Array.isArray(error?.cause?.errors) ? error.cause.errors.map((e) => e?.message) : [])];
+        const named = parseMinimumEscrow(causes.join(" "));
+        if (named !== null) {
+          rememberMinimum(chosen.address, named);
+          log(t("minLearned", { min: formatFlop(named, 4) }));
+        }
+        const channelId = error?.channelId instanceof Uint8Array ? u8aToHex(error.channelId) : entry.channelId;
+        if (channelId) {
+          entry.channelId = channelId;
+          entry.error = message.slice(0, 400);
+          if (diag) entry.seenOnChain = true;
+          const refundedBySdk = diag?.recovery?.outcome === "confirmed"
+            && ["TIMED_OUT_REFUNDED", "FORCE_OPEN_EXPIRED"].includes(diag.recovery.code);
+          entry.status = refundedBySdk ? "refunded" : "failed";
+          if (refundedBySdk) delete entry.intent;
+          if (diag?.recovery?.code === "RECONCILIATION_UNKNOWN" || message.includes("cooperative settlement outcome unknown")) {
+            entry.paymentPending = true;
+            log(t("paymentPending"));
+          }
+          journal.upsert(entry);
+          log(t("channelSaved", { channel: channelId }));
+          if (refundedBySdk) log(t("channelClosed"));
+          else if (opts["no-wait"] === true) log(t("refundLater"));
+          else await waitAndRefund(client, journal, entry, t);
+          if (entry.status === "settled") {
+            failed--;
+            settled++;
+            failStreak = 0;
+            spent += chosen.escrow;
+          }
+        }
+        if (failStreak >= 3) {
+          log(t("tooManyFails", { n: failStreak }));
+          break;
+        }
+      }
+      n++;
+      if (n <= s.sessions) await deps.sleep(s.pauseSeconds * 1000);
+    }
+    const endBalance = await freeBalance(client.api, pair.address);
+    log(t("summary", { ok: settled, fail: failed, spent: formatFlop(spent, 4), before: formatFlop(startBalance, 4), after: formatFlop(endBalance, 4) }));
+    const settling = journal.data.channels.filter((c) => c.status === "settling").length;
+    if (settling > 0) log(t("spendNotFinal", { n: settling }));
+  });
+}
+
+// ---------- main ----------
+
+export async function main(argv) {
+  // The public RPC can be slow to answer; the SDK's own connect timeout is 10 s.
+  if (process.env.FLOP_RPC_TIMEOUT_MS === undefined) process.env.FLOP_RPC_TIMEOUT_MS = "60000";
+  const { command, opts, rest } = parseArgs(argv);
+  const lang = opts.lang === "en" ? "en" : "tr";
+  const t = makeT(lang);
+  const unknown = unknownOptions(opts);
+  if (unknown.length > 0) {
+    log(t("badOption", { names: unknown.join(", ") }));
+    return 2;
+  }
+  if (rest.length > 0) {
+    log(t("badExtra", { words: rest.join(" ") }));
+    return 2;
+  }
+  opts.rpc = typeof opts.rpc === "string" ? opts.rpc : RPC_DEFAULT;
+  // Asked in the background while the command runs; said at the end, also after an error.
+  const checkUpdate = ["miners", "status", "claim", "spend", "recover"].includes(command) && opts.help !== true && opts.version !== true
+    && opts["no-github"] !== true && process.env.KFA_NO_UPDATE_CHECK === undefined;
+  const update = checkUpdate ? latestVersion() : Promise.resolve(null);
+  const code = await runCommand(command, opts, t, lang);
+  const latest = await Promise.race([update, new Promise((resolve) => setTimeout(() => resolve(null), UPDATE_WAIT_MS).unref())]);
+  if (latest !== null && newerVersion(latest, VERSION)) {
+    log();
+    log(t("updateAvailable", { latest, current: VERSION }));
+  }
+  return code;
+}
+
+async function runCommand(command, opts, t, lang) {
+  try {
+    await cryptoWaitReady();
+    if (opts.version === true || command === "version") log(VERSION);
+    else if (command === undefined || opts.help === true || command === "help") log(t("usage", { version: VERSION }));
+    else if (["status", "claim", "spend", "recover"].includes(command) && typeof opts.keystore !== "string") {
+      log(t("needKeystore"));
+      return 2;
+    } else if (command === "miners") await cmdMiners(opts, t);
+    else if (command === "status") await cmdStatus(opts, t);
+    else if (command === "claim") await cmdClaim(opts, t);
+    else if (command === "recover") await cmdRecover(opts, t);
+    else if (command === "spend") await cmdSpend(opts, t, lang);
+    else {
+      log(t("usage", { version: VERSION }));
+      return 2;
+    }
+    return 0;
+  } catch (error) {
+    const message = String(error?.message ?? error);
+    let text = message;
+    // FLOP upgraded the network and this SDK does not know the new runtime: only a newer tool helps.
+    if (error?.code === "RUNTIME_INCOMPATIBLE" || /Unsupported runtime spec version/i.test(message)) text = t("runtimeIncompatible", { version: VERSION });
+    else if (/RPC unreachable/i.test(message)) text = t("rpcUnreachable", { rpc: opts.rpc });
+    console.error(`${t("errorPrefix")}${text}`);
+    return 1;
+  }
+}
+
+const invoked = process.argv[1] ? realpathSync(process.argv[1]) : "";
+if (invoked === fileURLToPath(import.meta.url)) {
+  const code = await main(process.argv.slice(2));
+  process.exit(code);
+}

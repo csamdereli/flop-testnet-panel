@@ -1,0 +1,15 @@
+admin.env
+*.env
+wallet-keystore*.json
+did*.json
+identity.pem
+agent_state.json
+kfa_state/
+kfa/node_modules/
+chrome_x_profile/
+.venv/
+__pycache__/
+*.bak
+*.pid
+*.log
+boot_err.txt
