@@ -1241,6 +1241,10 @@ class FlopHandler(BaseHTTPRequestHandler):
         self.send_json({"error": "Bulunamadı"}, 404)
 
     def do_POST(self) -> None:
+        origin = (self.headers.get("Origin") or "").strip()
+        if origin and urlparse(origin).hostname not in ("127.0.0.1", "localhost"):
+            self.send_json({"ok": False, "error": "Forbidden Origin"}, status=403)
+            return
         parsed = urlparse(self.path)
         try:
             body = self.read_json_body()
