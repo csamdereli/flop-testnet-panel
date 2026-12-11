@@ -832,6 +832,44 @@ def run_flop_inference(prompt: str = "") -> dict:
         INFERENCE_LOCK.release()
 
 
+
+def maybe_auto_update_kfa() -> None:
+    """6 saatte bir kriptolia/flop-agent sürümünü kontrol eder; yeni sürüm varsa otomatik günceller."""
+    import base64 as _b64, io as _io, zipfile as _zf
+    st = load_state()
+    now = int(time.time())
+    if now - int(st.get("last_kfa_update_check_ts", 0)) < 6 * 3600:
+        return
+    st["last_kfa_update_check_ts"] = now
+    save_state(st)
+    try:
+        r = requests.get("https://api.github.com/repos/kriptolia/flop-agent/contents/package.json?ref=main", timeout=10)
+        if r.status_code != 200:
+            return
+        remote_pkg = json.loads(_b64.b64decode(r.json()["content"]).decode("utf-8"))
+        remote_ver = str(remote_pkg.get("version", "")).strip()
+        local_pkg = json.loads((KFA_DIR / "package.json").read_text(encoding="utf-8"))
+        local_ver = str(local_pkg.get("version", "")).strip()
+        if not remote_ver or remote_ver == local_ver:
+            return
+        z_resp = requests.get("https://github.com/kriptolia/flop-agent/archive/refs/heads/main.zip", timeout=30)
+        z_resp.raise_for_status()
+        with _zf.ZipFile(_io.BytesIO(z_resp.content)) as zf:
+            prefix = "flop-agent-main/"
+            for member in zf.infolist():
+                if not member.filename.startswith(prefix) or member.is_dir():
+                    continue
+                rel = member.filename[len(prefix):]
+                target = KFA_DIR / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(zf.read(member.filename))
+        npm_bin = shutil.which("npm.cmd") or shutil.which("npm") or "npm.cmd"
+        subprocess.run([npm_bin, "install", "--ignore-scripts"], cwd=str(KFA_DIR), check=True, timeout=180, capture_output=True)
+        add_log(f"Oto-Güncelleme: kfa {local_ver} -> {remote_ver} güncellendi.", "INFO")
+    except Exception as exc:
+        add_log(f"kfa otomatik güncelleme kontrolü uyarısı: {exc}", "WARN")
+
+
 def kfa_job() -> None:
     """Arka plan işi: bakiye düşükse faucet (en çok saatte bir), sonra bakiye yeterliyse harca."""
     if INFERENCE_LOCK.locked():
@@ -840,6 +878,7 @@ def kfa_job() -> None:
     per = float(cfg["KFA_PER_SESSION"].replace(",", "."))
     try:
         check_testnet_and_balance()
+        maybe_auto_update_kfa()
         st = load_state()
         bal = parse_balance_float(st.get("last_balance", "0"))
         now = int(time.time())
