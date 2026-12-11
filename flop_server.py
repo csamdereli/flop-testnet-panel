@@ -798,6 +798,7 @@ def run_flop_inference(prompt: str = "") -> dict:
         max_per = float(cfg["KFA_MAX_PER_SESSION"].replace(",", "."))
         if bal_flop >= 13.5:
             per = max(per, 10.8)
+        max_per = max(max_per, per)
         budget = round(bal_flop - 0.1, 2)  # işlem ücretleri için pay bırak
         if budget < per:
             raise RuntimeError(f"Bakiye yetersiz ({bal_flop:.4f} FLOP); bir oturum için ~{per + 0.1:.2f} FLOP gerekir.")
