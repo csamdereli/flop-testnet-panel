@@ -1,0 +1,31 @@
+﻿# Sanal ortam, önbellek ve yedekler
+.venv/
+__pycache__/
+*.py[cod]
+backup_*/
+flop_server.pid
+
+# Gizli anahtarlar, kimlik ve ortam dosyaları
+admin.env
+.env
+.env.*
+identity.pem
+wallet-keystore*.json
+*.pem
+*.key
+
+# Yerel çalışma durumu, oturum ve tarayıcı profili
+agent_state.json
+kfa_state/
+chrome_x_profile/
+nonce.txt
+did.txt
+csamdereli.json
+
+kfa/node_modules/
+node_modules/
+
+# Yerel yedekler
+backup_*
+*.bak*
+*.yedek
