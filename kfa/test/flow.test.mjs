@@ -1147,7 +1147,11 @@ test("claim: a full faucet is asked again no sooner than its 10 s per-IP cooldow
   assert.match(out, /Faucet kabul etti: 10 FLOP/);
 });
 
-test("a newer version on GitHub is announced after the command, checked at most every 6 hours, and can be turned off", async () => {
+test("a newer version on GitHub is announced (opt-in: KFA_UPDATE_CHECK=1), checked at most every 6 hours, and can be turned off", async () => {
+  const offByDefault = await run(world(), ["status", "--keystore", keystore]);
+  assert.doesNotMatch(offByDefault.out, /Yeni sürüm/);
+  process.env.KFA_UPDATE_CHECK = "1";
+  try {
   const w = world();
   let asked = 0;
   const base = w.deps.fetch;
@@ -1168,17 +1172,17 @@ test("a newer version on GitHub is announced after the command, checked at most 
   w.clock.ms += 7 * 3600e3;
   await run(w, ["status", "--keystore", keystore]);
   assert.equal(asked, 2, "asked again after 6 hours");
-  process.env.KFA_NO_UPDATE_CHECK = "1";
-  try {
-    w.clock.ms += 7 * 3600e3;
-    const off = await run(w, ["status", "--keystore", keystore]);
-    assert.doesNotMatch(off.out, /Yeni sürüm/);
-    assert.equal(asked, 2);
-  } finally {
-    delete process.env.KFA_NO_UPDATE_CHECK;
-  }
+  delete process.env.KFA_UPDATE_CHECK;
+  w.clock.ms += 7 * 3600e3;
+  const off = await run(w, ["status", "--keystore", keystore]);
+  assert.doesNotMatch(off.out, /Yeni sürüm/);
+  assert.equal(asked, 2);
+  process.env.KFA_UPDATE_CHECK = "1";
   const quiet = await run(world(), ["status", "--keystore", keystore, "--no-github"]);
   assert.doesNotMatch(quiet.out, /Yeni sürüm/);
+  } finally {
+    delete process.env.KFA_UPDATE_CHECK;
+  }
 });
 
 test("a network runtime this SDK does not know is explained: update the tool", async () => {

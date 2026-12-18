@@ -1,17 +1,18 @@
 # flop-agent — Devir Notları
 
-Son güncelleme: 2026-12-03
+Son güncelleme: 2026-12-18
 
 ## Ne
-FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor".
-- `flop_server.py` — ana sunucu, panel `http://127.0.0.1:8787`. Motor 15 dk'da bir:
-  X @flop_labs okur (gizli Chrome, `chrome_x_profile`), NVIDIA ile özetler,
-  faucet'ten günde 1 kez 10 $FLOP ister, bakiye varsa `flop agent proxy` (3201) başlatır,
-  4 saatte bir inference yapar. Technocore Chat'e imzalı mesaj (panelden elle).
-- `flop_agent.py` — aynı işler komut satırından (`--whoami/--read/--say/--inference`).
+FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoya (kriptolia) çalışma zamanı bağımlılığı YOK.
+- `flop_server.py` — panel `http://127.0.0.1:8787`. Motor 15 dk'da bir: X @flop_labs okur (gizli Chrome), NVIDIA ile özetler,
+  `kfa_job()`: bakiye < oturum+0.1 ise faucet (saatte en çok 1), "Oto" açıksa `kfa spend` (tek kopya, `KFA_JOB_LOCK`).
+- `kfa/` — harcama/faucet motoru: kriptolia/flop-agent 0.1.22 (MIT) tabanlı KENDİ ÇATALIMIZ (`kfa/CATAL.md`).
+  Otomatik zip güncellemesi kaldırıldı; `kfa.mjs` GitHub sürüm kontrolü varsayılan kapalı (`KFA_UPDATE_CHECK=1` ile açılır).
+- Panel ayarları (8B/16B/32B, Per, Max, Çarp, Oto) → `panel_ayarlar.json` (gitignore), `admin.env`'in önüne geçer.
+  Çarp → kfa `--max-fee-multiplier` (üstünde kanal açılmaz). Oto=0 → otomatik harcama yok.
+- `flop_engine.py` — yükleniyor ama çağrılmıyor (ileride kaldırılabilir).
 - `create_did.py` — kimlik üretimi, tek seferlik.
 - `flop_tray.ps1` — saat yanı simgesi (Başlangıç kısayolu "FLOP Agent Tray"): panel aç, başlat, yeniden başlat, durdur.
-- `flop_testnet_x_kontrol_merkezi.html` — ayrı statik kontrol sayfası.
 
 ## Başlat / durdur
 - Otomatik: zamanlanmış görev **"FLOP Agent Server"** (oturum açılışında, 5 kez yeniden dener) → `start_server_task.vbs`.
@@ -55,13 +56,14 @@ FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor".
 - Önemli olaylar (bot durması, hata, kullanıcı onayı gereken iş, iş bitişi) tek satırla "Merkez – Tüm Projeler" oturumuna (`local_92bf88ca-3940-417e-89e1-c3b5c7f66bdc`) SendMessage ile bildirilir; rutin şeyler bildirilmez (2026-12-06).
 
 ## Açık işler
-- `stop_agent.bat` proxy'yi de kapatsın (istenirse).
-- Inference çalışmadıkça faucet de gelmez (403). Yeni CLI sürümü çıkınca: panelde "CLI Güncelle" (artık proxy'yi de yeniden başlatıyor) → logda inference hatası kalktı mı bak.
-- İstenirse `flop launch --pay wallet` yolu araştırılabilir.
-- `session run` araştırıldı (2026-11-27): `--miner <ss58> --endpoint <miner HTTPS session URL>` ister. Madenci adresleri gateway `/v1/models` içindeki `price_sources.miner_address`'te var, ama endpoint (URL) hiçbir yerde yayınlanmıyor; testnet için teklif indeksi (FLOP_INDEXER_URL) yok, yalnız devnet'te var. `launch --pay wallet` ve `hermes direct` de aynı endpoint'i ister (hermes direct Windows'ta çalışmaz). → Bir madencinin HTTPS endpoint'i (ör. FLOP Discord) bulunursa `session run --via force --max-flop 1` ile denenebilir; bulunmazsa FLOP'un HTLC profilini/indeksi açmasını beklemek gerek.
-- "FLOP Panel Ac" görevi gerçek reboot ile henüz test edilmedi (elle çalıştırıldı, sonuç 0).
+- kfa testlerinde 1 eski hata: "spend: pays the best miner until the budget is used" (değişiklikten önce de başarısızdı).
+- Ağ ücret çarpanı ~100x (18.12): 50x sınırında kfa kanal açmıyor; bilinçli. Sınırı paneldeki "Çarp" değiştirir.
+- "FLOP Panel Ac" görevi gerçek reboot ile henüz test edilmedi.
 
 ## Geçmiş
+- 2026-12-18: Bağımsızlık + panel: kriptolia oto-güncellemesi kaldırıldı (kfa yerel çatal, `kfa/CATAL.md`), `/api/control` düzeltildi → `panel_ayarlar.json`; Çarp → `--max-fee-multiplier`, Oto → otomatik harcama; `KFA_JOB_LOCK` (üst üste claim önlendi, claim retry 30 dk); yeniden başlatma: port bırak + `schtasks /run` (kfa çalışırken reddeder); /api/status `config`+`kfa_busy`. Tarayıcıda 16B/Per/Çarp/Oto/Kaydet, kfa Sürüm, Yeniden Başlat, Motor test edildi; kfa 92/93 test.
+- 2026-12-18 inceleme (kod değişmedi): kfa hâlâ kriptolia'ya bağlı (`check_kfa_update`/`apply_kfa_update` 6 saatte bir kriptolia main zip'ini indirip `kfa\` üzerine yazar + npm install; kfa.mjs de kriptolia package.json'a bakar). `/api/control` BOZUK: `_v5_handle_control` `if __name__` bloğundan sonra tanımlı → NameError; ayrıca `.env`'e yazar ama `get_cfg` yalnız admin.env okur. `FEE_MULTIPLIER_LIMIT`/`AUTO_SPEND_ENABLED` Python'da kullanılmıyor. `flop_engine.py` (ENGINE) hiç çağrılmıyor. 04.12 korumaları (SDK oto-onarım, kritik hata sayacı, pystray simgesi) başka oturumca kaldırılmış; watchdog/node yolu duruyor.
+- 2026-12-18: GitHub temizliği: cüzdan adresi koddan kaldırıldı (keystore'dan okunur), gereksiz dosyalar `D:\Claude\_yedek\flop-agent-20261218\`'e taşındı, geçmiş tek commit'e indirilip force push edildi (eski geçmiş: oradaki `eski-gecmis.bundle`). Taze klon taraması temiz. Sunucu yeniden başlatıldı (200).
 - 2026-12-09: Açılışta 2 panel açılıyordu: taşımayla Startup'a geri gelen `FLOP_Agent_AutoStart.lnk` (start_silent_boot.vbs) + "FLOP Panel Ac" görevi. Kısayol tekrar `FLOP_Agent_AutoStart.lnk.yedek` olarak projeye taşındı. Artık yalnız görevler.
 - 2026-12-04: Tepsi simgesi eklendi (`start_tray_icon`, pystray 0.19.5 + pillow 13.0.0 `.venv`'e ve requirements'a): sağ tık → "Paneli aç" / bakiye / "Çıkış" (sunucuyu kapatır). `FLOP_TRAY=0` ile kapanır. Kuru test OK; kullanıcı onayıyla 22:21'de görevle yeniden başlatıldı (8787 OK, pystray uyarısı yok).
 - 2026-12-04 akşam: `flop_server.py`'ye 3 koruma eklendi (kfa claim/spend akışı aynı): (1) kfa çıktısında "Unsupported runtime spec version"/"qualified spec versions" → saatte en çok 1 kez (`last_sdk_repair_ts`) `kfa`'da `npm install @flop-labs/sdk@latest` + global CLI güncelle, bildirim, komutu 1 kez yeniden dene. (2) `find_node_bin()` (PATH + Program Files\nodejs) ve `node_env()`; kfa artık Popen + zaman aşımında `taskkill /T /F` (watchdog). (3) `record_kfa_result()`: spec/403/zaman aşımı art arda 3'te bildirim + state `last_critical_error`, başarıda `kfa_critical_streak` sıfırlanır. Sahte verili test + derleme OK, sunucu görevle yeniden başlatıldı (/api/status 200). Not: oto-onarım `kfa\package.json`'daki sdk sürümünü değiştirir.

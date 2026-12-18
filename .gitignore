@@ -29,3 +29,5 @@ node_modules/
 backup_*
 *.bak*
 *.yedek
+panel_ayarlar.json
+panel_ayarlar.tmp

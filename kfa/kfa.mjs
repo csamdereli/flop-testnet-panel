@@ -1932,7 +1932,7 @@ async function mainWith(command, opts, rest, t, lang) {
   opts.rpc = typeof opts.rpc === "string" ? opts.rpc : RPC_DEFAULT;
   // Asked in the background while the command runs; said at the end, also after an error.
   const checkUpdate = ["miners", "status", "claim", "spend", "recover"].includes(command) && opts.help !== true && opts.version !== true
-    && opts["no-github"] !== true && process.env.KFA_NO_UPDATE_CHECK === undefined;
+    && opts["no-github"] !== true && process.env.KFA_UPDATE_CHECK === "1"; // flop-agent çatalı: dış sürüm kontrolü varsayılan kapalı
   const update = checkUpdate ? latestVersion() : Promise.resolve(null);
   const code = await runCommand(command, opts, t, lang);
   const latest = await Promise.race([update, new Promise((resolve) => setTimeout(() => resolve(null), UPDATE_WAIT_MS).unref())]);

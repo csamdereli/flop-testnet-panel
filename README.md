@@ -1,9 +1,25 @@
 ﻿# FLOP Agent Kontrol Paneli
 
-**Guncel Surum:** `v0.1.24` (18 Ara 2026)
+FLOP testnet için yerel ajan + web paneli (`http://127.0.0.1:8787`). Windows'ta zamanlanmış görevle açılır.
 
-## Ozellikler
-- 3 sutunlu ust yerlesim: sol kontrol merkezi, orta Gosterge & Kontrol paneli, sag KPI kartlari.
-- Model secimi ve `/api/control` uzerinden `.env` kaydi (`8B` / `16B` / `32B`).
-- `KFA_PER_SESSION`, `KFA_MAX_PER_SESSION`, `FEE_MULTIPLIER_LIMIT` ve `AUTO_SPEND_ENABLED` ayarlari.
-- Turkce karakter uyumlu arayuz ve 50x ucret carpani guvenlik kilidi.
+## Bileşenler
+- `flop_server.py` — panel, otonom motor (15 dk döngü), faucet + harcama yönetimi.
+- `kfa/` — harcama/faucet motoru. MIT lisanslı kriptolia/flop-agent 0.1.22 tabanlı **projenin kendi çatalı**
+  (bkz. `kfa/CATAL.md`). Dışarıdan indirme/güncelleme yapılmaz.
+- `flop_tray.ps1` — saat yanı simgesi (paneli aç, başlat, yeniden başlat, durdur).
+- `start_server_task.vbs`, `open_panel.vbs` — "FLOP Agent Server" / "FLOP Panel Ac" görevleri.
+
+## Panel ayarları (Gösterge & Kontrol)
+Butonlar `panel_ayarlar.json`'a yazar (gizli değil, repoda yok), `admin.env`'in önüne geçer ve bir sonraki
+kfa çalıştırmasında uygulanır:
+- **8B / 16B / 32B** — model (`qwen3-8b`, `qwen3-14b`, `qwen3-32b-fp8`).
+- **Per / Max** — oturum başı FLOP (0.1–10; Max ≥ Per).
+- **Çarp** — ücret çarpanı sınırı (1–100). kfa `--max-fee-multiplier` ile bunun üstünde kanal açmaz.
+- **Oto** — otomatik harcama. Kapalıyken motor yalnız faucet ister, harcamayı elle "Harcama" başlatır.
+
+## Kurulum
+```
+python -m venv .venv && .venv\Scripts\pip install -r requirements.txt
+cd kfa && npm ci --ignore-scripts
+```
+Gizli ayarlar `admin.env` içinde (repoda yok).

@@ -4,14 +4,14 @@ Tek dosya yerel sunucu + kaydırmasız tek ekran (100vh) web arayüzü (http://1
 - `admin.env` dosyasından NVIDIA_API_KEY, X_BEARER_TOKEN ve cüzdan/keystore ayarlarını okur.
 - `kfa_state/journal-*.json` üzerinden canlı voucher hesabı, net harcama ve son 24 saat istatistiklerini üretir.
 - Kayıtlı Chrome profili + resmi kaynaklardan `@flop_labs` gelişmelerini çeker; Türkçe özet ve kritik haber uyarısı üretir.
-- `kriptolia/flop-agent` (kfa) güncellemelerini kontrol eder, ekranda bildirir ve tek tıkla / otomatik günceller.
+- kfa (`kfa/`, MIT lisanslı çatal) projenin kendi kodudur; dışarıdan güncelleme/indirme yapılmaz.
+- Panel ayarları (model, oturum bütçesi, ücret çarpanı sınırı, otomatik harcama) `panel_ayarlar.json`'a yazılır.
 - Technocore Chat imzalı mesaj gönderimini ana ekranı kalabalıklaştırmayan açılır pencereden (modal) sunar.
 """
 
 import base64
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import io
 import json
 import os
 from pathlib import Path
@@ -23,7 +23,6 @@ import threading
 import time
 import unicodedata
 from urllib.parse import urlparse
-import zipfile
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -45,6 +44,9 @@ SWEEP_CATEGORIES = {"Cc", "Cf", "Cs", "Co", "Zl", "Zp"}
 STATE_LOCK = threading.Lock()
 CHROME_LOCK = threading.Lock()
 INFERENCE_LOCK = threading.Lock()
+KFA_JOB_LOCK = threading.Lock()   # arka plan kfa_job tek kopya
+HTTP_SERVER = None                # main() doldurur; yeniden başlatmada portu bırakmak için
+RESTART_REQUESTED = False
 CHROME_PROFILE_DIR = BASE_DIR / "chrome_x_profile"
 KFA_DIR = BASE_DIR / "kfa"
 KFA_HOME = BASE_DIR / "kfa_state"
@@ -88,8 +90,23 @@ def keystore_address(ks_name: str) -> str:
         return ""
 
 
+SETTINGS_PATH = BASE_DIR / "panel_ayarlar.json"   # panelden değişen, gizli olmayan ayarlar (admin.env'in önüne geçer)
+MODEL_TIERS = {"8b": "qwen/qwen3-8b", "16b": "qwen/qwen3-14b", "32b": "qwen/qwen3-32b-fp8"}
+PANEL_KEYS = ("KFA_MODEL_TIER", "KFA_MODEL", "KFA_PER_SESSION", "KFA_MAX_PER_SESSION", "KFA_MAX_SESSIONS",
+              "FEE_MULTIPLIER_LIMIT", "AUTO_SPEND_ENABLED")
+
+
+def load_panel_settings() -> dict[str, str]:
+    try:
+        data = json.loads(SETTINGS_PATH.read_text(encoding="utf-8"))
+        return {k: str(v) for k, v in data.items() if k in PANEL_KEYS and str(v).strip() != ""}
+    except Exception:
+        return {}
+
+
 def get_cfg() -> dict[str, str]:
     file_env = load_env_file(ENV_PATH)
+    file_env.update(load_panel_settings())
 
     def pick(*names: str, default: str = "") -> str:
         for n in names:
@@ -110,7 +127,10 @@ def get_cfg() -> dict[str, str]:
         "KFA_MAX_PER_SESSION": pick("KFA_MAX_PER_SESSION", default="0.8"),
         "KFA_MAX_SESSIONS": pick("KFA_MAX_SESSIONS", default="10"),
         "KFA_MODEL": pick("KFA_MODEL", default=""),
-        "KFA_CLAIM_RETRY_MIN": pick("KFA_CLAIM_RETRY_MIN", default="600"),
+        "KFA_MODEL_TIER": pick("KFA_MODEL_TIER", default=""),
+        "FEE_MULTIPLIER_LIMIT": pick("FEE_MULTIPLIER_LIMIT", default="50"),
+        "AUTO_SPEND_ENABLED": pick("AUTO_SPEND_ENABLED", default="1"),
+        "KFA_CLAIM_RETRY_MIN": pick("KFA_CLAIM_RETRY_MIN", default="30"),
         "NVIDIA_API_KEY": pick("NVIDIA_API_KEY", "NVAPI_KEY", "NVIDIA_NIM_API_KEY"),
         "NVIDIA_MODEL": pick("NVIDIA_MODEL", default="nvidia/nemotron-3.5-lightning-30b-a3b"),
         "X_BEARER_TOKEN": pick("X_BEARER_TOKEN", "TWITTER_BEARER_TOKEN", "X_API_BEARER_TOKEN"),
@@ -734,6 +754,7 @@ def _run_kfa_once(command: str, extra: list[str], timeout: int) -> tuple[bool, s
     env = node_env()
     env["FLOP_KEY_PASSWORD"] = ks_pass
     env["KFA_HOME"] = str(KFA_HOME)
+    env["KFA_NO_UPDATE_CHECK"] = "1"   # yerel çatal: dış (kriptolia) sürüm kontrolü yok
     env.setdefault("FLOP_RPC_TIMEOUT_MS", "60000")
     try:
         proc = subprocess.Popen(
@@ -754,6 +775,11 @@ def _run_kfa_once(command: str, extra: list[str], timeout: int) -> tuple[bool, s
         stdout, stderr = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
         kill_process_tree(proc.pid)
+        try:
+            proc.communicate(timeout=30)
+        except Exception:
+            proc.kill()
+        add_log(f"Watchdog: kfa {command} {timeout} sn'yi aştı, süreç ağacı kapatıldı.", "WARN")
         return False, f"kfa {command} zaman aşımına uğradı ({timeout} sn)."
     out = (stdout or "") + ("\n" + stderr if stderr else "")
     return proc.returncode == 0, out.strip()
@@ -803,9 +829,13 @@ def run_flop_inference(prompt: str = "") -> dict:
         ]
         if cfg["KFA_MODEL"]:
             extra += ["--model", cfg["KFA_MODEL"]]
+        # Panel "Çarp" sınırı: kfa --yes ile bu çarpanın üstünde kanal açmaz (1–100).
+        fee_lim = clamp_num(cfg["FEE_MULTIPLIER_LIMIT"], 1, 100, 50)
+        extra += ["--max-fee-multiplier", f"{fee_lim:g}"]
         if prompt:
             extra += ["--prompt", single_line_sweep(prompt)[:300]]
-        add_log(f"kfa spend başladı: bütçe {budget:.2f} FLOP, en çok {sessions} oturum (oturum başı {per}–{max_per} FLOP).")
+        add_log(f"kfa spend başladı: bütçe {budget:.2f} FLOP, en çok {sessions} oturum (oturum başı {per}–{max_per} FLOP, "
+                f"model {cfg['KFA_MODEL'] or 'varsayılan'}, çarpan sınırı {fee_lim:g}x).")
         ok, out = _run_kfa_once("spend", extra, timeout=sessions * 30 * 60 + 600)
         log_kfa_output("spend", out)
         m = re.search(r"Özet: (\d+) oturum tamam, (\d+) olmadı\. Harcanan: ([0-9.]+) FLOP", out)
@@ -826,75 +856,61 @@ def run_flop_inference(prompt: str = "") -> dict:
         INFERENCE_LOCK.release()
 
 
-def check_kfa_update() -> dict:
-    commit_file = KFA_DIR / "KFA_COMMIT.txt"
-    local_ver = commit_file.read_text(encoding="utf-8").strip() if commit_file.exists() else ""
-    remote_ver = local_ver
-    update_avail = False
+def kfa_local_info() -> dict:
+    """kfa artık projenin kendi yerel çatalı: dış repodan güncelleme/indirme yapılmaz."""
+    version = ""
     try:
-        r = requests.get("https://api.github.com/repos/kriptolia/flop-agent/commits?per_page=1", timeout=10)
-        if r.status_code == 200:
-            remote_ver = str(r.json()[0]["sha"])[:7]
-            update_avail = bool(remote_ver and remote_ver != local_ver)
+        version = json.loads((KFA_DIR / "package.json").read_text(encoding="utf-8")).get("version", "")
+    except Exception:
+        pass
+    sdk = ""
+    try:
+        sdk = json.loads((KFA_DIR / "node_modules" / "@flop-labs" / "sdk" / "package.json").read_text(encoding="utf-8")).get("version", "")
     except Exception:
         pass
     st = load_state()
-    st["kfa_local_commit"] = local_ver
-    st["kfa_remote_commit"] = remote_ver
-    st["kfa_update_available"] = update_avail
-    save_state(st)
-    return {"local": local_ver, "remote": remote_ver, "update_available": update_avail}
-
-
-def apply_kfa_update() -> dict:
-    info = check_kfa_update()
-    remote_ver = info["remote"]
-    z_resp = requests.get("https://github.com/kriptolia/flop-agent/archive/refs/heads/main.zip", timeout=30)
-    z_resp.raise_for_status()
-    with zipfile.ZipFile(io.BytesIO(z_resp.content)) as zf:
-        prefix = "flop-agent-main/"
-        for member in zf.infolist():
-            if not member.filename.startswith(prefix) or member.is_dir():
-                continue
-            target = KFA_DIR / member.filename[len(prefix):]
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(zf.read(member.filename))
-    npm_bin = shutil.which("npm.cmd") or shutil.which("npm") or "npm.cmd"
-    subprocess.run([npm_bin, "install", "--ignore-scripts"], cwd=str(KFA_DIR), check=True, timeout=180, capture_output=True)
-    (KFA_DIR / "KFA_COMMIT.txt").write_text(remote_ver, encoding="ascii")
-    st = load_state()
-    st["kfa_local_commit"] = remote_ver
+    st["kfa_local_commit"] = f"yerel {version}" + (f" · sdk {sdk}" if sdk else "")
+    st["kfa_remote_commit"] = ""
     st["kfa_update_available"] = False
     save_state(st)
-    add_log(f"kfa güncellendi: {info['local']} -> {remote_ver}")
-    send_windows_notification("KFA Güncellendi", f"Yeni commit: {remote_ver}")
-    return {"ok": True, "version": remote_ver}
+    return {"local": st["kfa_local_commit"], "update_available": False}
+
+
+def clamp_num(val, lo: float, hi: float, default: float) -> float:
+    try:
+        x = float(str(val).replace(",", "."))
+    except Exception:
+        return default
+    return min(hi, max(lo, x))
 
 
 def kfa_job() -> None:
-    if INFERENCE_LOCK.locked():
+    """Arka plan: bakiye düşükse faucet (saatte en çok 1), Oto açıksa harca. Aynı anda tek kopya çalışır."""
+    if INFERENCE_LOCK.locked() or not KFA_JOB_LOCK.acquire(blocking=False):
         return
-    cfg = get_cfg()
-    per = float(cfg["KFA_PER_SESSION"].replace(",", "."))
     try:
+        cfg = get_cfg()
+        per = clamp_num(cfg["KFA_PER_SESSION"], 0.1, 10, 0.8)
         check_testnet_and_balance()
-        st = load_state()
         now = int(time.time())
-        if now - int(st.get("last_kfa_update_check_ts", 0)) >= 6 * 3600:
-            st["last_kfa_update_check_ts"] = now
-            save_state(st)
-            upd = check_kfa_update()
-            if upd["update_available"]:
-                apply_kfa_update()
-        bal = parse_balance_float(load_state().get("last_balance", "0"))
-        if bal < 9.5 and load_state().get("faucet_online") and now - load_state().get("last_claim_attempt_ts", 0) >= 3600:
-            request_testnet_faucet()
+        st = load_state()
+        bal = parse_balance_float(st.get("last_balance", "0"))
+        if (bal < per + 0.1 and st.get("faucet_online") and now - int(st.get("last_claim_attempt_ts", 0)) >= 3600
+                and INFERENCE_LOCK.acquire(blocking=False)):
+            try:
+                request_testnet_faucet()
+            finally:
+                INFERENCE_LOCK.release()
             check_testnet_and_balance()
             bal = parse_balance_float(load_state().get("last_balance", "0"))
+        if cfg["AUTO_SPEND_ENABLED"].strip().lower() not in ("1", "true", "evet", "on"):
+            return
         if bal >= per + 0.1:
             run_flop_inference()
     except Exception as exc:
         add_log(f"kfa işi hatası: {exc}", "WARN")
+    finally:
+        KFA_JOB_LOCK.release()
 
 
 def worker_cycle() -> None:
@@ -906,7 +922,7 @@ def worker_cycle() -> None:
             fetch_x_tweets(summarize=True)
         except Exception as exc:
             add_log(f"Otonom X kontrol hatası: {exc}", "WARN")
-    if not INFERENCE_LOCK.locked():
+    if not INFERENCE_LOCK.locked() and not KFA_JOB_LOCK.locked():
         threading.Thread(target=kfa_job, daemon=True).start()
 
 
@@ -1025,29 +1041,48 @@ async function v5Refresh(){
     let mult=null,openC=null,refC=null;
     for(const row of logs){
       const m=String((row&&row.msg)||'');
-      if(!mult){const x=m.match(/([0-9]+(?:\.[0-9]+)?)x/); if(x) mult=x[1];}
+      if(!mult){const x=m.match(/[çc]arpan[ıi] [şs]u an\s*([0-9]+(?:\.[0-9]+)?)x/i); if(x) mult=x[1];}
       if(!openC){const x=m.match(/kanal a[\u00e7c]ma\s*~?([0-9]+(?:\.[0-9]+)?)/i); if(x) openC=x[1];}
       if(!refC){const x=m.match(/iade\s*~?([0-9]+(?:\.[0-9]+)?)/i); if(x) refC=x[1];}
       if(mult&&openC&&refC) break;
     }
-    const lim=Number(document.getElementById('v5-lim').value||50);
+    const cfg=(j.config||{});
+    v5FillInputs(cfg);
+    const lim=Number(cfg.FEE_MULTIPLIER_LIMIT||document.getElementById('v5-lim').value||50);
     document.getElementById('v5-mult').textContent=mult?mult+'x':'--';
     document.getElementById('v5-open').textContent=openC?openC+' FLOP':'--';
     document.getElementById('v5-refund').textContent=refC?refC+' FLOP':'--';
     const g=document.getElementById('v5-gate');
     const ok=mult!==null&&Number(mult)<=lim;
-    g.textContent=ok?'A\u00c7IK':'K\u0130L\u0130TL\u0130';
+    document.querySelector('#v5-gate').previousElementSibling.textContent=lim+'x Kilit';
+    g.textContent=mult===null?'--':(ok?'A\u00c7IK':'K\u0130L\u0130TL\u0130');
     g.style.color=ok?'#34d399':'#f87171';
-    const cfg=(j.config||j.cfg||{});
-    const tier=(cfg.KFA_MODEL_TIER||'').toLowerCase();
-    if(V5_LABELS[tier]) v5MarkTier(tier);
+    g.title='Panel sınırı '+lim+'x: kfa bu çarpanın üstünde kanal açmaz';
   }catch(e){}
 }
+let v5Dirty=false;
+function v5FillInputs(cfg){
+  const tier=(cfg.KFA_MODEL_TIER||'').toLowerCase();
+  if(V5_LABELS[tier]) v5MarkTier(tier);
+  else { document.querySelectorAll('#flop-v5-hud .v5-btn[data-tier]').forEach(b=>b.classList.remove('active')); const el=document.getElementById('v5-badge'); if(el) el.textContent='kfa varsayılan model'; }
+  if(v5Dirty) return; // kullanıcı yazarken üzerine yazma
+  const set=(id,v)=>{const el=document.getElementById(id); if(el&&v!==undefined&&v!==''&&document.activeElement!==el) el.value=v;};
+  set('v5-per',cfg.KFA_PER_SESSION); set('v5-maxper',cfg.KFA_MAX_PER_SESSION); set('v5-lim',cfg.FEE_MULTIPLIER_LIMIT);
+  const a=document.getElementById('v5-auto');
+  if(a&&cfg.AUTO_SPEND_ENABLED!==undefined) a.checked=['1','true','on','evet'].includes(String(cfg.AUTO_SPEND_ENABLED).toLowerCase());
+}
+['v5-per','v5-maxper','v5-lim','v5-auto'].forEach(id=>{const el=document.getElementById(id); if(el) el.addEventListener('input',()=>{v5Dirty=true; document.getElementById('v5-msg').textContent='Kaydedilmedi';});});
 async function v5Post(payload){
-  const r=await fetch('/api/control',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-  const j=await r.json();
-  if(j.model_tier) v5MarkTier(j.model_tier);
-  document.getElementById('v5-msg').textContent=j.ok?'Kaydedildi':'Hata';
+  const msg=document.getElementById('v5-msg');
+  msg.textContent='Kaydediliyor...'; msg.style.color='#64748b';
+  try{
+    const r=await fetch('/api/control',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const j=await r.json();
+    if(!r.ok||!j.ok) throw new Error(j.error||('HTTP '+r.status));
+    v5Dirty=false;
+    v5FillInputs(j.config||{});
+    msg.textContent='Kaydedildi ✓'; msg.style.color='#34d399';
+  }catch(e){ msg.textContent='Hata: '+e.message; msg.style.color='#f87171'; }
   v5Refresh();
 }
 function v5SetTier(t){v5MarkTier(t); v5Post({model_tier:t});}
@@ -1085,7 +1120,7 @@ v5Refresh(); setInterval(v5Refresh,15000);
       <button id="btn-x-fetch" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40">X Analiz</button>
       <button id="btn-open-tc" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">Technocore</button>
       <span id="ui-version-badge" class="px-2 py-1 rounded-lg text-[11px] mono bg-slate-900 text-emerald-300 border border-slate-700">v0.1.24</span>
-      <button id="btn-kfa-update" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/40">Güncelle</button>
+      <button id="btn-kfa-update" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/40" title="kfa yerel sürüm bilgisi (dış güncelleme kapalı)">kfa Sürüm</button>
       <button id="btn-restart-server" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40">Yeniden Başlat</button>
       <button id="btn-refresh" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-white border border-slate-600">↻</button>
     </div>
@@ -1244,7 +1279,7 @@ v5Refresh(); setInterval(v5Refresh,15000);
         document.getElementById('kpi-prep').textContent = (v.prepared_count || 0) + ' / ' + (v.refunded_count || 0);
         document.getElementById('kpi-upd').textContent = st.kfa_update_available
           ? ('Yeni sürüm: ' + st.kfa_remote_commit)
-          : 'Sürüm güncel';
+          : (st.kfa_local_commit || 'yerel');
 
         // Top Alert Banner (Önemli X haberi veya yeni güncelleme)
         const banner = document.getElementById('alert-banner');
@@ -1349,11 +1384,17 @@ v5Refresh(); setInterval(v5Refresh,15000);
       }
     };
     const doRestartServer = async () => {
-      toast('Güncel versiyon için sunucu yeniden başlatılıyor...');
       try {
         await api('/api/restart', {});
-      } catch (e) {}
-      setTimeout(() => { window.location.reload(); }, 1800);
+      } catch (e) { toast(e.message || 'Yeniden başlatılamadı', true); return; }
+      toast('Sunucu yeniden başlatılıyor, hazır olunca sayfa yenilenecek...');
+      const t0 = Date.now();
+      await new Promise(r => setTimeout(r, 3000));
+      while (Date.now() - t0 < 60000) {
+        try { const r = await fetch('/api/status', {cache: 'no-store'}); if (r.ok) { window.location.reload(); return; } } catch (e) {}
+        await new Promise(r => setTimeout(r, 1500));
+      }
+      toast('Sunucu 60 sn içinde açılmadı; görev günlüğüne bakın.', true);
     };
     document.getElementById('btn-restart-server').onclick = doRestartServer;
 
@@ -1406,15 +1447,76 @@ def get_panel_version_info() -> dict:
     }
 
 def trigger_self_restart() -> None:
-    import threading
+    """Pencere açmadan yeniden başlatır: portu bırakır, zamanlanmış görevi (Görev Zamanlayıcı servisi) çalıştırır, çıkar.
+    Alt süreç kullanılmaz; görev ortamı alt süreçleri sunucuyla birlikte kapatabiliyor."""
+    global RESTART_REQUESTED
+
     def _do_restart():
-        time.sleep(0.4)
-        try:
-            script_path = str(Path(__file__).resolve())
-            subprocess.Popen([sys.executable, script_path], cwd=str(BASE_DIR), close_fds=True)
-        finally:
+        time.sleep(0.5)  # yanıt tarayıcıya ulaşsın
+        if HTTP_SERVER is not None:
+            HTTP_SERVER.shutdown()  # main() döngüden çıkar, portu kapatır ve görevi çalıştırır
+        else:
             os._exit(0)
+    RESTART_REQUESTED = True
     threading.Thread(target=_do_restart, daemon=True).start()
+
+
+def run_restart_task() -> None:
+    try:
+        r = subprocess.run(["schtasks", "/run", "/tn", "FLOP Agent Server"], capture_output=True, text=True,
+                           timeout=20, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), check=False)
+        if r.returncode != 0:
+            add_log(f"Yeniden başlatma görevi çalışmadı: {(r.stderr or r.stdout).strip()[:160]}", "ERROR")
+    except Exception as exc:
+        add_log(f"Yeniden başlatma hatası: {exc}", "ERROR")
+
+
+def panel_config() -> dict:
+    cfg = get_cfg()
+    tier = cfg["KFA_MODEL_TIER"].lower()
+    if tier not in MODEL_TIERS:
+        tier = next((k for k, v in MODEL_TIERS.items() if v == cfg["KFA_MODEL"]), "")
+    return {
+        "KFA_MODEL_TIER": tier,
+        "KFA_MODEL": cfg["KFA_MODEL"],
+        "KFA_PER_SESSION": cfg["KFA_PER_SESSION"],
+        "KFA_MAX_PER_SESSION": cfg["KFA_MAX_PER_SESSION"],
+        "KFA_MAX_SESSIONS": cfg["KFA_MAX_SESSIONS"],
+        "FEE_MULTIPLIER_LIMIT": cfg["FEE_MULTIPLIER_LIMIT"],
+        "AUTO_SPEND_ENABLED": cfg["AUTO_SPEND_ENABLED"],
+    }
+
+
+def handle_control(body: dict) -> dict:
+    """Panel ayarlarını doğrular ve panel_ayarlar.json'a yazar; bir sonraki kfa çalıştırmasında geçerli olur."""
+    updates: dict[str, str] = {}
+    tier = str(body.get("model_tier", "")).strip().lower()
+    if tier:
+        if tier not in MODEL_TIERS:
+            raise ValueError(f"Geçersiz model: {tier}")
+        updates["KFA_MODEL_TIER"] = tier
+        updates["KFA_MODEL"] = MODEL_TIERS[tier]
+    cur = panel_config()
+    if "per_session" in body or "max_per_session" in body:
+        per = clamp_num(body.get("per_session", cur["KFA_PER_SESSION"]), 0.1, 10, 0.8)
+        max_per = clamp_num(body.get("max_per_session", cur["KFA_MAX_PER_SESSION"]), 0.1, 10, 0.8)
+        max_per = max(max_per, per)
+        updates["KFA_PER_SESSION"] = f"{per:g}"
+        updates["KFA_MAX_PER_SESSION"] = f"{max_per:g}"
+    if "max_sessions" in body:
+        updates["KFA_MAX_SESSIONS"] = str(int(clamp_num(body["max_sessions"], 1, 50, 10)))
+    if "max_fee_multiplier" in body:
+        updates["FEE_MULTIPLIER_LIMIT"] = f"{clamp_num(body['max_fee_multiplier'], 1, 100, 50):g}"
+    if "auto_spend" in body:
+        updates["AUTO_SPEND_ENABLED"] = "1" if str(body["auto_spend"]).strip().lower() in ("1", "true", "on", "evet") else "0"
+    if updates:
+        saved = load_panel_settings()
+        saved.update(updates)
+        tmp = SETTINGS_PATH.with_suffix(".tmp")
+        tmp.write_text(json.dumps(saved, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(SETTINGS_PATH)
+        add_log("Panel ayarı kaydedildi: " + ", ".join(f"{k}={v}" for k, v in updates.items()))
+    return {"ok": True, "updates": updates, "config": panel_config()}
 
 class FlopHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args) -> None:
@@ -1457,10 +1559,9 @@ class FlopHandler(BaseHTTPRequestHandler):
                 "did": did_val,
                 "voucher": get_voucher_stats(cfg["WALLET_ADDRESS"]),
                 "panel_version": get_panel_version_info(),
-                "restart_required": bool(
-                    load_state().get("kfa_update_available")
-                    or (load_state().get("restart_required") is True)
-                ),
+                "config": panel_config(),
+                "kfa_busy": INFERENCE_LOCK.locked() or KFA_JOB_LOCK.locked(),
+                "restart_required": load_state().get("restart_required") is True,
                 "state": load_state(),
             })
             return
@@ -1492,18 +1593,16 @@ class FlopHandler(BaseHTTPRequestHandler):
                 return
 
             if parsed.path == "/api/restart":
-                add_log("Güncel versiyon için arayüz üzerinden yeniden başlatma istendi.", "WARN")
+                if INFERENCE_LOCK.locked():
+                    raise RuntimeError("kfa işlemi sürüyor (kanal açık olabilir); bitince yeniden başlatın.")
+                add_log("Arayüzden yeniden başlatma istendi.", "WARN")
                 trigger_self_restart()
                 self.send_json({"ok": True, "message": "Sunucu yeniden başlatılıyor..."})
                 return
 
             if parsed.path == "/api/update-kfa":
-                info = check_kfa_update()
-                if info["update_available"]:
-                    res = apply_kfa_update()
-                    self.send_json({"ok": True, "message": f"kfa güncellendi: {res['version']}"})
-                else:
-                    self.send_json({"ok": True, "message": f"kfa zaten güncel ({info['local']})"})
+                info = kfa_local_info()
+                self.send_json({"ok": True, "message": f"kfa projenin kendi kodu ({info['local']}); dış güncelleme kapalı."})
                 return
 
             if parsed.path == "/api/check-network":
@@ -1513,7 +1612,17 @@ class FlopHandler(BaseHTTPRequestHandler):
             if parsed.path == "/api/faucet":
                 if INFERENCE_LOCK.locked():
                     raise RuntimeError("kfa işlemi sürüyor; bitince tekrar deneyin.")
-                threading.Thread(target=lambda: (INFERENCE_LOCK.acquire(), request_testnet_faucet(), INFERENCE_LOCK.release()), daemon=True).start()
+                if not INFERENCE_LOCK.acquire(blocking=False):
+                    raise RuntimeError("kfa işlemi sürüyor; bitince tekrar deneyin.")
+
+                def _claim():
+                    try:
+                        request_testnet_faucet()
+                    except Exception as exc:
+                        add_log(f"Faucet hatası: {exc}", "WARN")
+                    finally:
+                        INFERENCE_LOCK.release()
+                threading.Thread(target=_claim, daemon=True).start()
                 self.send_json({"ok": True, "started": True})
                 return
 
@@ -1539,13 +1648,18 @@ class FlopHandler(BaseHTTPRequestHandler):
                 return
 
             if parsed.path == "/api/control":
-                self.send_json(_v5_handle_control(payload if isinstance(payload, dict) else {}))
+                self.send_json(handle_control(body if isinstance(body, dict) else {}))
                 return
             if parsed.path == "/api/inference":
                 if INFERENCE_LOCK.locked():
                     raise RuntimeError("Zaten devam eden bir kfa işlemi var.")
                 prompt = str(body.get("prompt", "")).strip()
-                threading.Thread(target=lambda: run_flop_inference(prompt), daemon=True).start()
+                def _spend():
+                    try:
+                        run_flop_inference(prompt)
+                    except Exception as exc:
+                        add_log(f"Harcama başlatılamadı: {exc}", "WARN")
+                threading.Thread(target=_spend, daemon=True).start()
                 self.send_json({"ok": True, "started": True})
                 return
 
@@ -1565,13 +1679,16 @@ class ExclusiveHTTPServer(ThreadingHTTPServer):
 
 
 def main() -> None:
+    global HTTP_SERVER
     port = int(get_cfg()["PORT"])
     try:
         server = ExclusiveHTTPServer(("127.0.0.1", port), FlopHandler)
     except OSError:
         sys.exit(0)
+    HTTP_SERVER = server
     PID_PATH.write_text(str(os.getpid()), encoding="utf-8")
-    add_log(f"FLOP Pro Panel http://127.0.0.1:{port} adresinde başlatıldı."); threading.Thread(target=check_kfa_update, daemon=True).start()
+    add_log(f"FLOP Pro Panel http://127.0.0.1:{port} adresinde başlatıldı (kfa yerel çatal, dış güncelleme kapalı).")
+    kfa_local_info()
     threading.Thread(target=background_loop, daemon=True).start()
     try:
         server.serve_forever()
@@ -1579,36 +1696,12 @@ def main() -> None:
         pass
     finally:
         server.server_close()
+    if RESTART_REQUESTED:
+        add_log("Port bırakıldı; yeni kopya zamanlanmış görevle başlatılıyor.")
+        run_restart_task()
+        os._exit(0)
 
 
 if __name__ == "__main__":
     main()
 
-
-
-# FLOP_UI_CTRL_V5
-_MODEL_TIER_MAP = {"8b": "qwen/qwen3-8b", "16b": "qwen/qwen3-14b", "32b": "qwen/qwen3-32b-fp8"}
-def _v5_env_set(updates: dict):
-    ep = Path(r"D:\Claude\flop-agent\.env")
-    lines = ep.read_text(encoding="utf-8", errors="replace").splitlines() if ep.exists() else []
-    done, out = set(), []
-    for line in lines:
-        hit = False
-        for k, v in updates.items():
-            if line.startswith(f"{k}="):
-                out.append(f"{k}={v}"); done.add(k); hit = True; break
-        if not hit: out.append(line)
-    for k, v in updates.items():
-        if k not in done: out.append(f"{k}={v}")
-    ep.write_text("\n".join(out) + "\n", encoding="utf-8")
-def _v5_handle_control(body: dict):
-    updates = {}
-    tier = str(body.get("model_tier", "")).strip().lower()
-    if tier in _MODEL_TIER_MAP:
-        updates["KFA_MODEL_TIER"] = tier; updates["KFA_MODEL"] = _MODEL_TIER_MAP[tier]
-    for ki, ek in [("per_session","KFA_PER_SESSION"),("max_per_session","KFA_MAX_PER_SESSION"),("max_fee_multiplier","FEE_MULTIPLIER_LIMIT"),("auto_spend","AUTO_SPEND_ENABLED")]:
-        if ki in body and str(body[ki]).strip() != "": updates[ek] = str(body[ki]).strip()
-    if updates:
-        _v5_env_set(updates)
-        if "add_log" in globals(): add_log("Kontrol guncellendi: " + ", ".join(f"{k}={v}" for k, v in updates.items()))
-    return {"ok": True, "updates": updates, "model_tier": updates.get("KFA_MODEL_TIER", tier or "8b"), "model": updates.get("KFA_MODEL", _MODEL_TIER_MAP.get(tier, ""))}
