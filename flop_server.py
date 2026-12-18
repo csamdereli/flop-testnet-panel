@@ -91,7 +91,7 @@ def keystore_address(ks_name: str) -> str:
 SETTINGS_PATH = BASE_DIR / "panel_ayarlar.json"   # panelden değişen, gizli olmayan ayarlar (admin.env'in önüne geçer)
 MODEL_TIERS = {"8b": "qwen/qwen3-8b", "16b": "qwen/qwen3-14b", "32b": "qwen/qwen3-32b-fp8"}
 PANEL_KEYS = ("KFA_MODEL_TIER", "KFA_MODEL", "KFA_PER_SESSION", "KFA_MAX_PER_SESSION", "KFA_MAX_SESSIONS",
-              "FEE_MULTIPLIER_LIMIT", "AUTO_SPEND_ENABLED")
+              "FEE_MULTIPLIER_LIMIT", "AUTO_SPEND_ENABLED", "KFA_CLAIM_RETRY_MIN")
 
 
 def load_panel_settings() -> dict[str, str]:
@@ -128,7 +128,7 @@ def get_cfg() -> dict[str, str]:
         "KFA_MODEL_TIER": pick("KFA_MODEL_TIER", default=""),
         "FEE_MULTIPLIER_LIMIT": pick("FEE_MULTIPLIER_LIMIT", default="50"),
         "AUTO_SPEND_ENABLED": pick("AUTO_SPEND_ENABLED", default="1"),
-        "KFA_CLAIM_RETRY_MIN": pick("KFA_CLAIM_RETRY_MIN", default="30"),
+        "KFA_CLAIM_RETRY_MIN": pick("KFA_CLAIM_RETRY_MIN", default="240"),
         "NVIDIA_API_KEY": pick("NVIDIA_API_KEY", "NVAPI_KEY", "NVIDIA_NIM_API_KEY"),
         "NVIDIA_MODEL": pick("NVIDIA_MODEL", default="nvidia/nemotron-3.5-lightning-30b-a3b"),
         "X_BEARER_TOKEN": pick("X_BEARER_TOKEN", "TWITTER_BEARER_TOKEN", "X_API_BEARER_TOKEN"),
@@ -1005,6 +1005,7 @@ HTML_PAGE = r"""<!DOCTYPE html>
         <label>Per<input id="v5-per" type="number" step="0.1" value="0.8"></label>
         <label>Max<input id="v5-maxper" type="number" step="0.1" value="0.8"></label>
         <label>&#199;arp<input id="v5-lim" type="number" step="1" value="50"></label>
+        <label title="Faucet ka&#231; dakika boyunca ~dakikada bir denensin (10-600)">Faucet dk<input id="v5-claim" type="number" step="10" value="240"></label>
         <label><input id="v5-auto" type="checkbox"> Oto</label>
         <button type="button" class="v5-btn save" onclick="v5Save()">Kaydet</button>
       </div>
@@ -1065,11 +1066,11 @@ function v5FillInputs(cfg){
   else { document.querySelectorAll('#flop-v5-hud .v5-btn[data-tier]').forEach(b=>b.classList.remove('active')); const el=document.getElementById('v5-badge'); if(el) el.textContent='kfa varsayılan model'; }
   if(v5Dirty) return; // kullanıcı yazarken üzerine yazma
   const set=(id,v)=>{const el=document.getElementById(id); if(el&&v!==undefined&&v!==''&&document.activeElement!==el) el.value=v;};
-  set('v5-per',cfg.KFA_PER_SESSION); set('v5-maxper',cfg.KFA_MAX_PER_SESSION); set('v5-lim',cfg.FEE_MULTIPLIER_LIMIT);
+  set('v5-per',cfg.KFA_PER_SESSION); set('v5-maxper',cfg.KFA_MAX_PER_SESSION); set('v5-lim',cfg.FEE_MULTIPLIER_LIMIT); set('v5-claim',cfg.KFA_CLAIM_RETRY_MIN);
   const a=document.getElementById('v5-auto');
   if(a&&cfg.AUTO_SPEND_ENABLED!==undefined) a.checked=['1','true','on','evet'].includes(String(cfg.AUTO_SPEND_ENABLED).toLowerCase());
 }
-['v5-per','v5-maxper','v5-lim','v5-auto'].forEach(id=>{const el=document.getElementById(id); if(el) el.addEventListener('input',()=>{v5Dirty=true; document.getElementById('v5-msg').textContent='Kaydedilmedi';});});
+['v5-per','v5-maxper','v5-lim','v5-claim','v5-auto'].forEach(id=>{const el=document.getElementById(id); if(el) el.addEventListener('input',()=>{v5Dirty=true; document.getElementById('v5-msg').textContent='Kaydedilmedi';});});
 async function v5Post(payload){
   const msg=document.getElementById('v5-msg');
   msg.textContent='Kaydediliyor...'; msg.style.color='#64748b';
@@ -1085,7 +1086,7 @@ async function v5Post(payload){
 }
 function v5SetTier(t){v5MarkTier(t); v5Post({model_tier:t});}
 function v5Save(){
-  v5Post({per_session:document.getElementById('v5-per').value,max_per_session:document.getElementById('v5-maxper').value,max_fee_multiplier:document.getElementById('v5-lim').value,auto_spend:document.getElementById('v5-auto').checked?'1':'0'});
+  v5Post({per_session:document.getElementById('v5-per').value,max_per_session:document.getElementById('v5-maxper').value,max_fee_multiplier:document.getElementById('v5-lim').value,claim_retry_min:document.getElementById('v5-claim').value,auto_spend:document.getElementById('v5-auto').checked?'1':'0'});
 }
 window.addEventListener('DOMContentLoaded',()=>setTimeout(v5Dock,150));
 v5Refresh(); setInterval(v5Refresh,15000);
@@ -1117,7 +1118,7 @@ v5Refresh(); setInterval(v5Refresh,15000);
       <button id="btn-spend" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/40">Harcama</button>
       <button id="btn-x-fetch" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40">X Analiz</button>
       <button id="btn-open-tc" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">Technocore</button>
-      <span id="ui-version-badge" class="px-2 py-1 rounded-lg text-[11px] mono bg-slate-900 text-emerald-300 border border-slate-700">v0.1.25</span>
+      <span id="ui-version-badge" class="px-2 py-1 rounded-lg text-[11px] mono bg-slate-900 text-emerald-300 border border-slate-700">v0.1.26</span>
       <button id="btn-kfa-update" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/40" title="kfa yerel sürüm bilgisi (dış güncelleme kapalı)">kfa Sürüm</button>
       <button id="btn-restart-server" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40">Yeniden Başlat</button>
       <button id="btn-refresh" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-white border border-slate-600">↻</button>
@@ -1429,7 +1430,7 @@ v5Refresh(); setInterval(v5Refresh,15000);
 # ---------------------------------------------------------------------------
 
 # === UI_VERSION_RESTART_PATCH_V1 ===
-PANEL_GUIDE_VERSION = "0.1.25 (18 Ara 2026)"
+PANEL_GUIDE_VERSION = "0.1.26 (19 Ara 2026)"
 
 def get_panel_version_info() -> dict:
     commit_file = KFA_DIR / "KFA_COMMIT.txt"
@@ -1482,6 +1483,7 @@ def panel_config() -> dict:
         "KFA_MAX_SESSIONS": cfg["KFA_MAX_SESSIONS"],
         "FEE_MULTIPLIER_LIMIT": cfg["FEE_MULTIPLIER_LIMIT"],
         "AUTO_SPEND_ENABLED": cfg["AUTO_SPEND_ENABLED"],
+        "KFA_CLAIM_RETRY_MIN": cfg["KFA_CLAIM_RETRY_MIN"],
     }
 
 
@@ -1505,6 +1507,8 @@ def handle_control(body: dict) -> dict:
         updates["KFA_MAX_SESSIONS"] = str(int(clamp_num(body["max_sessions"], 1, 50, 10)))
     if "max_fee_multiplier" in body:
         updates["FEE_MULTIPLIER_LIMIT"] = f"{clamp_num(body['max_fee_multiplier'], 1, 100, 50):g}"
+    if "claim_retry_min" in body:
+        updates["KFA_CLAIM_RETRY_MIN"] = str(int(clamp_num(body["claim_retry_min"], 10, 600, 240)))
     if "auto_spend" in body:
         updates["AUTO_SPEND_ENABLED"] = "1" if str(body["auto_spend"]).strip().lower() in ("1", "true", "on", "evet") else "0"
     if updates:
