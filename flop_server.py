@@ -1117,7 +1117,7 @@ v5Refresh(); setInterval(v5Refresh,15000);
       <button id="btn-spend" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/40">Harcama</button>
       <button id="btn-x-fetch" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40">X Analiz</button>
       <button id="btn-open-tc" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700">Technocore</button>
-      <span id="ui-version-badge" class="px-2 py-1 rounded-lg text-[11px] mono bg-slate-900 text-emerald-300 border border-slate-700">v0.1.24</span>
+      <span id="ui-version-badge" class="px-2 py-1 rounded-lg text-[11px] mono bg-slate-900 text-emerald-300 border border-slate-700">v0.1.25</span>
       <button id="btn-kfa-update" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/40" title="kfa yerel sürüm bilgisi (dış güncelleme kapalı)">kfa Sürüm</button>
       <button id="btn-restart-server" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40">Yeniden Başlat</button>
       <button id="btn-refresh" type="button" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-white border border-slate-600">↻</button>
@@ -1429,7 +1429,7 @@ v5Refresh(); setInterval(v5Refresh,15000);
 # ---------------------------------------------------------------------------
 
 # === UI_VERSION_RESTART_PATCH_V1 ===
-PANEL_GUIDE_VERSION = "0.1.24 (18 Ara 2026)"
+PANEL_GUIDE_VERSION = "0.1.25 (18 Ara 2026)"
 
 def get_panel_version_info() -> dict:
     commit_file = KFA_DIR / "KFA_COMMIT.txt"
@@ -1608,8 +1608,6 @@ class FlopHandler(BaseHTTPRequestHandler):
                 return
 
             if parsed.path == "/api/faucet":
-                if INFERENCE_LOCK.locked():
-                    raise RuntimeError("kfa işlemi sürüyor; bitince tekrar deneyin.")
                 if not INFERENCE_LOCK.acquire(blocking=False):
                     raise RuntimeError("kfa işlemi sürüyor; bitince tekrar deneyin.")
 
