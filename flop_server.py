@@ -50,8 +50,6 @@ RESTART_REQUESTED = False
 CHROME_PROFILE_DIR = BASE_DIR / "chrome_x_profile"
 KFA_DIR = BASE_DIR / "kfa"
 KFA_HOME = BASE_DIR / "kfa_state"
-from flop_engine import FlopIndependentEngine
-ENGINE = FlopIndependentEngine(BASE_DIR, KFA_HOME)
 
 CRITICAL_KEYWORDS = (
     "faucet", "scored", "voucher", "mainnet", "snapshot",

@@ -10,15 +10,14 @@ FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoy
   Otomatik zip güncellemesi kaldırıldı; `kfa.mjs` GitHub sürüm kontrolü varsayılan kapalı (`KFA_UPDATE_CHECK=1` ile açılır).
 - Panel ayarları (8B/16B/32B, Per, Max, Çarp, Oto) → `panel_ayarlar.json` (gitignore), `admin.env`'in önüne geçer.
   Çarp → kfa `--max-fee-multiplier` (üstünde kanal açılmaz). Oto=0 → otomatik harcama yok.
-- `flop_engine.py` — yükleniyor ama çağrılmıyor (ileride kaldırılabilir).
 - `create_did.py` — kimlik üretimi, tek seferlik.
 - `flop_tray.ps1` — saat yanı simgesi (Başlangıç kısayolu "FLOP Agent Tray"): panel aç, başlat, yeniden başlat, durdur.
 
 ## Başlat / durdur
 - Otomatik: zamanlanmış görev **"FLOP Agent Server"** (oturum açılışında, 5 kez yeniden dener) → `start_server_task.vbs`.
   Görev **"FLOP Panel Ac"** → `open_panel.vbs`: sunucu hazır olunca paneli Chrome'da açar (en çok 120 sn bekler).
-  Elle: `Start-ScheduledTask 'FLOP Agent Server'` ya da `start_hidden.vbs` (paneli de açar).
-- Durdur: `stop_agent.bat` (yalnız sunucu; proxy `flop_proxy.pid` açık kalır).
+  Elle: `Start-ScheduledTask 'FLOP Agent Server'` ya da tepsi simgesi / panel "Yeniden Başlat".
+- Durdur: tepsi simgesi → "Sunucuyu Durdur" (kfa çalışırken onay sorar).
 - Tek kopya koruması var: port doluysa yeni kopya hemen çıkar.
 - Kaldırılan eski dosyalar (yedekler, start_silent_boot.vbs, daily_flop_job.ps1, custom_runner.mjs, flop_tray.pyw) → `D:\Claude\_yedek\flop-agent-20261218\`.
 
@@ -61,6 +60,8 @@ FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoy
 - "FLOP Panel Ac" görevi gerçek reboot ile henüz test edilmedi.
 
 ## Geçmiş
+- 2026-12-18: Gereksizler Geri Dönüşüm Kutusu'na: `.env` (eski bozuk panel kodunun yazdığı), `flop_engine.py` (kullanılmıyordu, import kaldırıldı), `start_hidden.vbs` (pythonw, çalışmıyordu), `stop_agent.bat` (tepsi Durdur yerine geçti), `kfa/GUIDE.md`, `kfa/REHBER.md` (kriptolia kurulum rehberleri), `__pycache__`. Durdurma artık tepsi simgesinden. Not: açılıştan sonraki ~15 sn panel yavaş yanıt verebilir (ilk motor döngüsü).
+- 2026-12-18: `flop_tray.ps1` (başka oturumun tepsi simgesi) güncellendi: "Yeniden Başlat" önce `/api/restart` (güvenli), sunucu yanıt vermezse görev; "Durdur"/zorla başlatma kfa çalışırken onay sorar. Simge süreci yeniden açıldı.
 - 2026-12-18: Bağımsızlık + panel: kriptolia oto-güncellemesi kaldırıldı (kfa yerel çatal, `kfa/CATAL.md`), `/api/control` düzeltildi → `panel_ayarlar.json`; Çarp → `--max-fee-multiplier`, Oto → otomatik harcama; `KFA_JOB_LOCK` (üst üste claim önlendi, claim retry 30 dk); yeniden başlatma: port bırak + `schtasks /run` (kfa çalışırken reddeder); /api/status `config`+`kfa_busy`. Tarayıcıda 16B/Per/Çarp/Oto/Kaydet, kfa Sürüm, Yeniden Başlat, Motor test edildi; kfa 92/93 test.
 - 2026-12-18 inceleme (kod değişmedi): kfa hâlâ kriptolia'ya bağlı (`check_kfa_update`/`apply_kfa_update` 6 saatte bir kriptolia main zip'ini indirip `kfa\` üzerine yazar + npm install; kfa.mjs de kriptolia package.json'a bakar). `/api/control` BOZUK: `_v5_handle_control` `if __name__` bloğundan sonra tanımlı → NameError; ayrıca `.env`'e yazar ama `get_cfg` yalnız admin.env okur. `FEE_MULTIPLIER_LIMIT`/`AUTO_SPEND_ENABLED` Python'da kullanılmıyor. `flop_engine.py` (ENGINE) hiç çağrılmıyor. 04.12 korumaları (SDK oto-onarım, kritik hata sayacı, pystray simgesi) başka oturumca kaldırılmış; watchdog/node yolu duruyor.
 - 2026-12-18: GitHub temizliği: cüzdan adresi koddan kaldırıldı (keystore'dan okunur), gereksiz dosyalar `D:\Claude\_yedek\flop-agent-20261218\`'e taşındı, geçmiş tek commit'e indirilip force push edildi (eski geçmiş: oradaki `eski-gecmis.bundle`). Taze klon taraması temiz. Sunucu yeniden başlatıldı (200).
