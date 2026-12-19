@@ -17,6 +17,16 @@ kfa çalıştırmasında uygulanır:
 - **Çarp** — ücret çarpanı sınırı (1–100). kfa `--max-fee-multiplier` ile bunun üstünde kanal açmaz.
 - **Oto** — otomatik harcama. Kapalıyken motor yalnız faucet ister, harcamayı elle "Harcama" başlatır.
 
+Panelde düğmesi olmayan, `panel_ayarlar.json`'a elle yazılabilen anahtarlar:
+- `KFA_MAX_TOKENS` — kfa `--max-tokens` (varsayılan 4096; 64–8192). 4096 üstü yavaş miner'da zaman aşımı riski taşır.
+- `KFA_REFUND_RESERVE` — harcama bütçesinin dışında tutulan iade rezervi (FLOP, en az 2.5).
+
+## Harcama (kfa spend)
+- Bütçe = bakiye − iade rezervi (≥ 2.5 FLOP). Bütçe bir oturuma yetmezse harcama başlatılmaz, log'a ERROR düşer.
+- Prompt verilmezse uzun, teknik bir varsayılan prompt (`DEFAULT_SPEND_PROMPT`) gönderilir; verilirse o kullanılır.
+  Not: `--prompt` verildiğinde kfa kendi ölçüm tablosunu göndermez.
+- Kesinleşen bir oturumda `aggregateGn < 20000` görülürse (kfa çıktısı ya da `kfa_state/journal-*.json`) log'a WARN düşer.
+
 ## Kurulum
 ```
 python -m venv .venv && .venv\Scripts\pip install -r requirements.txt

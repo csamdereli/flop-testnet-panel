@@ -91,7 +91,8 @@ def keystore_address(ks_name: str) -> str:
 SETTINGS_PATH = BASE_DIR / "panel_ayarlar.json"   # panelden değişen, gizli olmayan ayarlar (admin.env'in önüne geçer)
 MODEL_TIERS = {"8b": "qwen/qwen3-8b", "16b": "qwen/qwen3-14b", "32b": "qwen/qwen3-32b-fp8"}
 PANEL_KEYS = ("KFA_MODEL_TIER", "KFA_MODEL", "KFA_PER_SESSION", "KFA_MAX_PER_SESSION", "KFA_MAX_SESSIONS",
-              "FEE_MULTIPLIER_LIMIT", "AUTO_SPEND_ENABLED", "KFA_CLAIM_RETRY_MIN")
+              "FEE_MULTIPLIER_LIMIT", "AUTO_SPEND_ENABLED", "KFA_CLAIM_RETRY_MIN", "KFA_MAX_TOKENS",
+              "KFA_REFUND_RESERVE")
 
 
 def load_panel_settings() -> dict[str, str]:
@@ -129,6 +130,8 @@ def get_cfg() -> dict[str, str]:
         "FEE_MULTIPLIER_LIMIT": pick("FEE_MULTIPLIER_LIMIT", default="50"),
         "AUTO_SPEND_ENABLED": pick("AUTO_SPEND_ENABLED", default="1"),
         "KFA_CLAIM_RETRY_MIN": pick("KFA_CLAIM_RETRY_MIN", default="240"),
+        "KFA_MAX_TOKENS": pick("KFA_MAX_TOKENS", default="4096"),
+        "KFA_REFUND_RESERVE": pick("KFA_REFUND_RESERVE", default="2.5"),
         "NVIDIA_API_KEY": pick("NVIDIA_API_KEY", "NVAPI_KEY", "NVIDIA_NIM_API_KEY"),
         "NVIDIA_MODEL": pick("NVIDIA_MODEL", default="nvidia/nemotron-3.5-lightning-30b-a3b"),
         "X_BEARER_TOKEN": pick("X_BEARER_TOKEN", "TWITTER_BEARER_TOKEN", "X_API_BEARER_TOKEN"),
@@ -806,6 +809,58 @@ def request_testnet_faucet() -> dict:
     return {"ok": granted, "output": out[-1200:]}
 
 
+MIN_REFUND_RESERVE = 2.5      # FLOP; harcama bütçesinin dışında bırakılır (iade ücreti için)
+LOW_COMPUTE_GN = 20000        # bu G_n altındaki kesinleşmiş oturum log'a WARN düşer
+PROMPT_MAX_CHARS = 2000
+DEFAULT_SPEND_PROMPT = (
+    "Bir dağıtık GPU çıkarım ağı (inference network) için kapsamlı bir teknik tasarım belgesi yaz. "
+    "Şu başlıkların her birini ayrı bölüm olarak, ayrıntılı ve sayısal örneklerle açıkla: "
+    "1) Mimari: istemci, ağ geçidi, madenci düğümleri, zincir üstü ödeme kanalları ve aralarındaki mesaj akışı. "
+    "2) Ödeme kanalı yaşam döngüsü: escrow açma, artımlı imzalı makbuzlar, kesinleşme (settle), zaman aşımı ve iade; "
+    "her adımın hata durumlarını ve güvenlik varsayımlarını tablo halinde ver. "
+    "3) Hesaplama ölçümü: token başına FLOP/G_n tahmini, prompt ve yanıt tokenlarının maliyet farkı, "
+    "8B, 14B ve 32B modeller için örnek hesap. "
+    "4) Madenci seçimi: gecikme, fiyat, itibar ve kapasiteye göre puanlama algoritması; Python benzeri sözde kod yaz. "
+    "5) Güvenilir yürütme (TEE) ve doğrulama: kanıt türleri, saldırı senaryoları ve karşı önlemler. "
+    "6) Ücret piyasası: ağ ücreti çarpanı yükseldiğinde istemcinin bekleme/harcama kararı için bir karar ağacı. "
+    "7) İzleme ve gözlemlenebilirlik: metrikler, alarm eşikleri ve örnek gösterge paneli. "
+    "8) Sonuç: açık sorunlar ve yol haritası. "
+    "Her bölümü en az iki paragraf, gerektiğinde madde listesi ve kod bloğu ile yaz; kısaltma yapma, uzun ve eksiksiz yanıt ver."
+)
+
+
+def warn_low_compute(out: str, wallet: str, since: datetime) -> None:
+    """kfa spend çıktısında ya da journal'da bu çalıştırmadaki düşük hesaplamalı (aggregateGn < 20000) oturumları uyarır."""
+    seen: set[str] = set()
+    for m in re.finditer(r"işlenen hesaplama (\d+) G_n.*?Kanal (\S+)", out):
+        gn, ch = int(m.group(1)), m.group(2)
+        if gn < LOW_COMPUTE_GN:
+            seen.add(ch)
+            add_log(f"Düşük hesaplama: kanal {ch[:14]}… aggregateGn={gn} (< {LOW_COMPUTE_GN}).", "WARN")
+    paths = [KFA_HOME / f"journal-{wallet}.json"] if wallet else []
+    paths = [p for p in paths if p.exists()] or list(KFA_HOME.glob("journal-*.json"))
+    for jp in paths:
+        try:
+            channels = json.loads(jp.read_text(encoding="utf-8")).get("channels") or []
+        except Exception:
+            continue
+        for ch in channels:
+            gn_raw = ch.get("aggregateGn")
+            ch_id = str(ch.get("channelId", ""))
+            if gn_raw in (None, "") or ch_id in seen:
+                continue
+            try:
+                created = datetime.fromisoformat(str(ch.get("createdAt", "")).replace("Z", "+00:00"))
+                gn = int(gn_raw)
+                if created.tzinfo is None:
+                    created = created.replace(tzinfo=timezone.utc)
+            except Exception:
+                continue
+            if created >= since and gn < LOW_COMPUTE_GN:
+                seen.add(ch_id)
+                add_log(f"Düşük hesaplama (journal): kanal {ch_id[:14]}… aggregateGn={gn} (< {LOW_COMPUTE_GN}).", "WARN")
+
+
 def run_flop_inference(prompt: str = "") -> dict:
     if not INFERENCE_LOCK.acquire(blocking=False):
         raise RuntimeError("Zaten devam eden bir kfa işlemi var.")
@@ -817,25 +872,34 @@ def run_flop_inference(prompt: str = "") -> dict:
         max_per = float(cfg["KFA_MAX_PER_SESSION"].replace(",", "."))
         # Yeni kompute stratejisinde kucuk/dengeli escrow korunur
         max_per = max(max_per, per)
-        budget = round(bal_flop - 0.1, 2)
+        # İade rezervi: başarısız oturumun iade ücretini (~1,35 FLOP @100x) karşılamak için en az 2,5 FLOP kalır.
+        reserve = max(MIN_REFUND_RESERVE, clamp_num(cfg["KFA_REFUND_RESERVE"], MIN_REFUND_RESERVE, 50, MIN_REFUND_RESERVE))
+        budget = round(bal_flop - reserve, 2)
         if budget < per:
-            raise RuntimeError(f"Bakiye yetersiz ({bal_flop:.4f} FLOP); bir oturum için ~{per + 0.1:.2f} FLOP gerekir.")
+            msg = (f"Bakiye yetersiz: {bal_flop:.4f} FLOP. {reserve:g} FLOP iade rezervi + en az {per:g} FLOP oturum "
+                   f"= {reserve + per:.2f} FLOP gerekir; harcama başlatılmadı.")
+            add_log(msg, "ERROR")
+            raise RuntimeError(msg)
         sessions = max(1, min(int(cfg["KFA_MAX_SESSIONS"]), int(budget // max(per, 0.01))))
+        max_tokens = int(clamp_num(cfg["KFA_MAX_TOKENS"], 64, 8192, 4096))
         extra = [
             "--yes", "--per-session", str(per), "--max-per-session", str(max_per),
-            "--budget", f"{budget:.2f}", "--sessions", str(sessions),
+            "--budget", f"{budget:.2f}", "--sessions", str(sessions), "--max-tokens", str(max_tokens),
         ]
         if cfg["KFA_MODEL"]:
             extra += ["--model", cfg["KFA_MODEL"]]
         # Panel "Çarp" sınırı: kfa --yes ile bu çarpanın üstünde kanal açmaz (1–100).
         fee_lim = clamp_num(cfg["FEE_MULTIPLIER_LIMIT"], 1, 100, 50)
         extra += ["--max-fee-multiplier", f"{fee_lim:g}"]
-        if prompt:
-            extra += ["--prompt", single_line_sweep(prompt)[:300]]
-        add_log(f"kfa spend başladı: bütçe {budget:.2f} FLOP, en çok {sessions} oturum (oturum başı {per}–{max_per} FLOP, "
-                f"model {cfg['KFA_MODEL'] or 'varsayılan'}, çarpan sınırı {fee_lim:g}x).")
+        user_prompt = single_line_sweep(prompt or "").strip()
+        extra += ["--prompt", (user_prompt or DEFAULT_SPEND_PROMPT)[:PROMPT_MAX_CHARS]]
+        add_log(f"kfa spend başladı: bütçe {budget:.2f} FLOP (rezerv {reserve:g}), en çok {sessions} oturum (oturum başı {per}–{max_per} FLOP, "
+                f"model {cfg['KFA_MODEL'] or 'varsayılan'}, çarpan sınırı {fee_lim:g}x, max-tokens {max_tokens}, "
+                f"prompt {'kullanıcı' if user_prompt else 'varsayılan teknik'}).")
+        run_started = datetime.now(timezone.utc)
         ok, out = _run_kfa_once("spend", extra, timeout=sessions * 30 * 60 + 600)
         log_kfa_output("spend", out)
+        warn_low_compute(out, cfg.get("WALLET_ADDRESS", ""), run_started)
         m = re.search(r"Özet: (\d+) oturum tamam, (\d+) olmadı\. Harcanan: ([0-9.]+) FLOP", out)
         done = int(m.group(1)) if m else 0
         spent = m.group(3) if m else "0"
@@ -1484,6 +1548,8 @@ def panel_config() -> dict:
         "FEE_MULTIPLIER_LIMIT": cfg["FEE_MULTIPLIER_LIMIT"],
         "AUTO_SPEND_ENABLED": cfg["AUTO_SPEND_ENABLED"],
         "KFA_CLAIM_RETRY_MIN": cfg["KFA_CLAIM_RETRY_MIN"],
+        "KFA_MAX_TOKENS": cfg["KFA_MAX_TOKENS"],
+        "KFA_REFUND_RESERVE": cfg["KFA_REFUND_RESERVE"],
     }
 
 
