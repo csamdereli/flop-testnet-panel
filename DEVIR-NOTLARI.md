@@ -1,6 +1,6 @@
 # flop-agent — Devir Notları
 
-Son güncelleme: 2026-12-18
+Son güncelleme: 2026-12-19
 
 ## Ne
 FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoya (kriptolia) çalışma zamanı bağımlılığı YOK.
@@ -58,6 +58,13 @@ FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoy
 - kfa testlerinde 1 eski hata: "spend: pays the best miner until the budget is used" (değişiklikten önce de başarısızdı).
 - Ağ ücret çarpanı ~100x (18.12): 50x sınırında kfa kanal açmıyor; bilinçli. Sınırı paneldeki "Çarp" değiştirir.
 - "FLOP Panel Ac" görevi gerçek reboot ile henüz test edilmedi.
+- KİLİTLENME (19.12 00:18): bakiye 17,4 FLOP. Faucet reddediyor: "son hibeden sonra bağımsız miner'lara ≥0,425 FLOP kesinleşmiş ödeme yok" (kesin red, kfa tekrar denemez). Harcama da ağ çarpanı 100x > Çarp 50x olduğu için durmuş. Çözüm: ya çarpan düşene kadar bekle (motor kendi harcar), ya kullanıcı panelde Çarp=100 yapar (oturum başı ~0,85 FLOP kanal ücreti, başarısızsa +~1,36 iade). Karar kullanıcıda.
+
+## Yeni pencerede devam (19.12)
+- Panel 0.1.26, sunucu çalışıyor, git temiz (son commit "Faucet deneme süresi panelden ayarlanır"). GitHub: csamdereli/flop-testnet-panel (main, sızıntı taraması temiz).
+- Faucet kuralı (kullanıcı): tek istekte gelmez; 240 dk boyunca ~dakikada bir denenir, genelde 50-70. denemede gelir. Panel "Faucet dk"=240 (panel_ayarlar.json).
+- Otomatik faucet yalnız bakiye < Per+0,1 iken ve son denemeden ≥1 saat sonra; panel "Faucet" butonu kuralsız hemen dener.
+- İlk iş: loga bak (`/api/status`), çarpan ve faucet durumunu kullanıcıya söyle; yukarıdaki kilitlenme kararını sor.
 
 ## Geçmiş
 - 19.12.2026: Faucet deneme süresi panele eklendi ("Faucet dk", 10-600, varsayılan 240; panel_ayarlar 240 = admin.env 600 ezildi). Panel 0.1.26.
