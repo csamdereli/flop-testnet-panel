@@ -27,7 +27,7 @@
   ],
   "license": "MIT",
   "dependencies": {
-    "@flop-labs/sdk": "0.17.2",
+    "@flop-labs/sdk": "^0.18.0",
     "@polkadot/api": "^17.0.2",
     "@polkadot/keyring": "^14.0.3",
     "@polkadot/util": "^14.0.3",
