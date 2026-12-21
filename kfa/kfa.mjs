@@ -115,6 +115,10 @@ const FEE_SAMPLE_BYTES = 400;
 const OPEN_FALLBACK_FACTOR = 5n;
 const REFUND_FALLBACK_FACTOR = 8n;
 const HERE = dirname(fileURLToPath(import.meta.url));
+// Installed @flop-labs/sdk version (for the runtime-incompatible message).
+function sdkVersion() {
+  try { return JSON.parse(readFileSync(join(HERE, "node_modules", "@flop-labs", "sdk", "package.json"), "utf8")).version ?? "?"; } catch { return "?"; }
+}
 const UA = `kriptolia-flop-agent/${VERSION}`;
 
 /** Swappable for tests: the SDK, HTTP, clock and sleep. */
@@ -1965,7 +1969,7 @@ async function runCommand(command, opts, t, lang) {
     const message = String(error?.message ?? error);
     let text = message;
     // FLOP upgraded the network and this SDK does not know the new runtime: only a newer tool helps.
-    if (error?.code === "RUNTIME_INCOMPATIBLE" || /Unsupported runtime spec version/i.test(message)) text = t("runtimeIncompatible", { version: VERSION });
+    if (error?.code === "RUNTIME_INCOMPATIBLE" || /Unsupported runtime spec version/i.test(message)) text = t("runtimeIncompatible", { spec: message.match(/spec version (\d+)/)?.[1] ?? "?", sdk: sdkVersion() });
     else if (/RPC unreachable/i.test(message)) text = t("rpcUnreachable", { rpc: opts.rpc });
     else if (TRANSIENT_RPC.test(message)) text = t("rpcLost", { rpc: opts.rpc });
     console.error(`${t("errorPrefix")}${text}`);

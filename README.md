@@ -25,6 +25,8 @@ Panelde düğmesi olmayan, `panel_ayarlar.json`'a elle yazılabilen anahtarlar:
 - Bütçe = bakiye − iade rezervi (≥ 2.5 FLOP). Bütçe bir oturuma yetmezse harcama başlatılmaz, log'a ERROR düşer.
 - Prompt verilmezse uzun, teknik bir varsayılan prompt (`DEFAULT_SPEND_PROMPT`) gönderilir; verilirse o kullanılır.
   Not: `--prompt` verildiğinde kfa kendi ölçüm tablosunu göndermez.
+- FLOP ağı yeni runtime'a geçip kurulu SDK onu tanımazsa, panel en çok 30 dk'da bir npm'de daha yeni
+  `@flop-labs/sdk` arar; bulursa `kfa`'ya kurar ve harcamayı bir kez yeniden dener.
 - Kesinleşen bir oturumda `aggregateGn < 20000` görülürse (kfa çıktısı ya da `kfa_state/journal-*.json`) log'a WARN düşer.
 
 ## Kurulum

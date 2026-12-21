@@ -861,6 +861,67 @@ def warn_low_compute(out: str, wallet: str, since: datetime) -> None:
                 add_log(f"Düşük hesaplama (journal): kanal {ch_id[:14]}… aggregateGn={gn} (< {LOW_COMPUTE_GN}).", "WARN")
 
 
+SDK_CHECK_INTERVAL_SEC = 30 * 60   # ağ/SDK uyumsuzluğunda npm'e en sık bu aralıkla bakılır
+RUNTIME_INCOMPAT_MARKERS = ("Unsupported runtime spec version", "runtime sürümüne", "RUNTIME_INCOMPATIBLE")
+
+
+def _ver_tuple(v: str) -> tuple[int, ...]:
+    return tuple(int(x) for x in re.findall(r"\d+", v.split("-")[0])[:3])
+
+
+def kfa_sdk_version() -> str:
+    try:
+        return json.loads((KFA_DIR / "node_modules" / "@flop-labs" / "sdk" / "package.json").read_text(encoding="utf-8")).get("version", "")
+    except Exception:
+        return ""
+
+
+def maybe_update_kfa_sdk() -> bool:
+    """Ağ yeni runtime'a geçtiğinde: npm'de daha yeni @flop-labs/sdk varsa kfa'ya kurar. Kurulduysa True."""
+    st = load_state()
+    now = int(time.time())
+    if now - int(st.get("last_sdk_check_ts", 0) or 0) < SDK_CHECK_INTERVAL_SEC:
+        return False
+    st["last_sdk_check_ts"] = now
+    save_state(st)
+    local = kfa_sdk_version()
+    try:
+        latest = requests.get("https://registry.npmjs.org/@flop-labs/sdk/latest", timeout=20).json().get("version", "")
+    except Exception as exc:
+        st = load_state()
+        st["last_sdk_check_ts"] = now - SDK_CHECK_INTERVAL_SEC + 300   # bağlantı hatası: 5 dk sonra tekrar dene
+        save_state(st)
+        add_log(f"SDK kontrolü yapılamadı (5 dk sonra tekrar): {str(exc)[:120]}", "WARN")
+        return False
+    if not latest or not local or _ver_tuple(latest) <= _ver_tuple(local):
+        add_log(f"Ağ yeni runtime'a geçti; FLOP henüz yeni SDK yayınlamadı (npm {latest or '?'}, kurulu {local or '?'}). "
+                f"{SDK_CHECK_INTERVAL_SEC // 60} dk sonra tekrar bakılacak.", "WARN")
+        return False
+    node_bin = find_node_bin()
+    npm_bin = shutil.which("npm.cmd") or (str(Path(node_bin).parent / "npm.cmd") if node_bin else None)
+    if not npm_bin or not Path(npm_bin).exists():
+        add_log("Yeni SDK var ama npm bulunamadı; kurulum yapılamadı.", "ERROR")
+        return False
+    add_log(f"Yeni @flop-labs/sdk {latest} bulundu (kurulu {local}); kfa'ya kuruluyor...", "WARN")
+    try:
+        res = subprocess.run(
+            [npm_bin, "install", f"@flop-labs/sdk@{latest}", "--ignore-scripts", "--no-audit", "--no-fund"],
+            cwd=str(KFA_DIR), env=node_env(), capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=600, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), stdin=subprocess.DEVNULL,
+        )
+    except Exception as exc:
+        add_log(f"SDK kurulumu başarısız: {str(exc)[:160]}", "ERROR")
+        return False
+    now_ver = kfa_sdk_version()
+    if res.returncode != 0 or now_ver != latest:
+        add_log(f"SDK kurulumu başarısız (kod {res.returncode}): {(res.stderr or res.stdout or '')[-200:]}", "ERROR")
+        return False
+    kfa_local_info()
+    add_log(f"@flop-labs/sdk {local} → {now_ver} kuruldu; harcama yeniden denenecek.")
+    send_windows_notification("FLOP SDK Güncellendi", f"kfa SDK {local} → {now_ver}")
+    return True
+
+
 def run_flop_inference(prompt: str = "") -> dict:
     if not INFERENCE_LOCK.acquire(blocking=False):
         raise RuntimeError("Zaten devam eden bir kfa işlemi var.")
@@ -899,6 +960,9 @@ def run_flop_inference(prompt: str = "") -> dict:
         run_started = datetime.now(timezone.utc)
         ok, out = _run_kfa_once("spend", extra, timeout=sessions * 30 * 60 + 600)
         log_kfa_output("spend", out)
+        if not ok and any(m in out for m in RUNTIME_INCOMPAT_MARKERS) and maybe_update_kfa_sdk():
+            ok, out = _run_kfa_once("spend", extra, timeout=sessions * 30 * 60 + 600)
+            log_kfa_output("spend", out)
         warn_low_compute(out, cfg.get("WALLET_ADDRESS", ""), run_started)
         m = re.search(r"Özet: (\d+) oturum tamam, (\d+) olmadı\. Harcanan: ([0-9.]+) FLOP", out)
         done = int(m.group(1)) if m else 0

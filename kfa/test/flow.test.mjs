@@ -1165,7 +1165,7 @@ test("a newer version on GitHub is announced (opt-in: KFA_UPDATE_CHECK=1), check
   };
   const one = await run(w, ["status", "--keystore", keystore]);
   assert.equal(one.code, 0, one.out);
-  assert.ok(one.out.includes(`Yeni sürüm var: 0.2.0 (sende ${VERSION}). Güncellemek için rehberde 9. adım`), one.out);
+  assert.ok(one.out.includes(`Yeni sürüm var: 0.2.0 (sende ${VERSION}).`), one.out);
   const two = await run(w, ["status", "--keystore", keystore, "--lang", "en"]);
   assert.ok(two.out.includes(`A new version is out: 0.2.0 (you have ${VERSION})`), two.out);
   assert.equal(asked, 1, "cached for 6 hours");
@@ -1192,8 +1192,8 @@ test("a network runtime this SDK does not know is explained: update the tool", a
   } } };
   const { code, out } = await run(w, ["spend", "--keystore", keystore, "--yes", "--no-github"]);
   assert.equal(code, 1);
-  assert.ok(out.includes(`Hata: FLOP ağı güncellendi ve aracın bu sürümü (${VERSION}) yeni ağla çalışamıyor. Aracı güncelle (rehberde 9. adım)`), out);
-  assert.match(out, /REHBER\.md#9-güncelleme/);
+  assert.match(out, /Hata: FLOP ağı yeni runtime sürümüne \(1014099\) geçti; kurulu @flop-labs\/sdk \([^)]+\) bunu henüz tanımıyor\./);
+  assert.doesNotMatch(out, /kriptolia/);
   assert.equal(w.calls.length, 0);
 });
 

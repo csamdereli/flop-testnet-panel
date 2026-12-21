@@ -1,6 +1,6 @@
 # flop-agent — Devir Notları
 
-Son güncelleme: 2026-12-19
+Son güncelleme: 2026-12-21
 
 ## Ne
 FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoya (kriptolia) çalışma zamanı bağımlılığı YOK.
@@ -55,6 +55,7 @@ FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoy
 - Önemli olaylar (bot durması, hata, kullanıcı onayı gereken iş, iş bitişi) tek satırla "Merkez – Tüm Projeler" oturumuna (`local_92bf88ca-3940-417e-89e1-c3b5c7f66bdc`) SendMessage ile bildirilir; rutin şeyler bildirilmez (2026-12-06).
 
 ## Açık işler
+- 21.12'den beri harcama yok: FLOP runtime 1014058'i destekleyen @flop-labs/sdk yayınlayınca panel kendisi kurar. Gerçek kurulum yolu henüz denenmedi (sahte testle doğrulandı); kurulumdan sonra spend sonucuna bak.
 - 19.12 kfa spend değişiklikleri (max-tokens 4096, varsayılan prompt, 2.5 rezerv, aggregateGn uyarısı) devrede (13:42); kesinleşmiş gerçek oturumda henüz doğrulanmadı (çarpan ~100x > 50x). Not: `--prompt` verilince kfa ölçüm tablosunu göndermez (prompt token azalır).
 - kfa testlerinde 1 eski hata: "spend: pays the best miner until the budget is used" (değişiklikten önce de başarısızdı).
 - Ağ ücret çarpanı ~100x (18.12): 50x sınırında kfa kanal açmıyor; bilinçli. Sınırı paneldeki "Çarp" değiştirir.
@@ -68,6 +69,7 @@ FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoy
 - İlk iş: loga bak (`/api/status`), çarpan ve faucet durumunu kullanıcıya söyle; yukarıdaki kilitlenme kararını sor.
 
 ## Geçmiş
+- 21.12.2026 22:2x: Harcama durdu: zincir runtime 1014058, SDK 0.17.2 en çok 1014057 tanıyor (npm'de daha yenisi yok). kfa hata metni kriptolia linki yerine ağ/SDK sürümünü gösterir (`lib.mjs`, `sdkVersion()`); `maybe_update_kfa_sdk()`: uyumsuzlukta en çok 30 dk'da bir npm'e bakar (ağ hatasında 5 dk), yeni SDK varsa `kfa`'ya kurar ve spend'i 1 kez yeniden dener. kfa testleri 92/93 (eski hata). Sunucu yeniden başlatıldı.
 - 19.12.2026 13:4x: kfa spend: `--max-tokens` (KFA_MAX_TOKENS, vars. 4096), her zaman `--prompt` (kullanıcı ya da `DEFAULT_SPEND_PROMPT`, 2000 krk sınır), bütçe = bakiye − iade rezervi (KFA_REFUND_RESERVE, en az 2.5; yetmezse ERROR log), `warn_low_compute()` aggregateGn<20000 → WARN. Yedekler `*.bak-20261219-1332`. Sahte veriyle test OK; sunucu 13:42'de /api/restart ile yeniden başlatıldı, ilk spend yeni ayarlarla başladı (bütçe 14.90, rezerv 2.5).
 - 19.12.2026: Faucet deneme süresi panele eklendi ("Faucet dk", 10-600, varsayılan 240; panel_ayarlar 240 = admin.env 600 ezildi). Panel 0.1.26.
 - 2026-12-18: Gereksizler Geri Dönüşüm Kutusu'na: `.env` (eski bozuk panel kodunun yazdığı), `flop_engine.py` (kullanılmıyordu, import kaldırıldı), `start_hidden.vbs` (pythonw, çalışmıyordu), `stop_agent.bat` (tepsi Durdur yerine geçti), `kfa/GUIDE.md`, `kfa/REHBER.md` (kriptolia kurulum rehberleri), `__pycache__`. Durdurma artık tepsi simgesinden. Not: soğuk açılışta (önbelleksiz import + virüs taraması) sunucu 10–30 sn geç yanıt verebilir; sonra 0,01 sn.
