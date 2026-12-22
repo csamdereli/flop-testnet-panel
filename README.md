@@ -43,3 +43,7 @@ Panelin "Kalan Bakiye" kartında zincirin anlık ücret çarpanı görünür (`k
 ## Gece modu
 
 `panel_ayarlar.json`: `NIGHT_SPEND_ENABLED=1` ve `AUTO_SPEND_ENABLED=0` iken motor yalnız `NIGHT_SPEND_HOURS` (varsayılan `1-6`) saatlerinde ya da çarpan `CHEAP_FEE_MULT` (varsayılan 20x) altına inince harcar. Kesinleşmiş oturumdan sonra faucet kendiliğinden istenir. Rezerv ve ücret koruması aynen geçerlidir.
+
+## Çok turlu oturum (kfa 0.1.24)
+
+`KFA_TURNS` (varsayılan 5): her kanalda kfa ~33k tokenlık ölçüm tablosunu gönderip art arda soru sorar; voucher G_n'ye göre yazıldığı için FLOP başına voucher katlanır. Panel varsayılan prompt göndermez (prompt tabloyu kapatır). `KFA_TURNS=1` eski tek soru davranışıdır; `KFA_MAX_TOKENS` yalnız o durumda gider.

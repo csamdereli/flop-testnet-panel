@@ -91,7 +91,7 @@ def keystore_address(ks_name: str) -> str:
 SETTINGS_PATH = BASE_DIR / "panel_ayarlar.json"   # panelden değişen, gizli olmayan ayarlar (admin.env'in önüne geçer)
 MODEL_TIERS = {"8b": "qwen/qwen3-8b", "16b": "qwen/qwen3-14b", "32b": "qwen/qwen3-32b-fp8"}
 PANEL_KEYS = ("KFA_MODEL_TIER", "KFA_MODEL", "KFA_PER_SESSION", "KFA_MAX_PER_SESSION", "KFA_MAX_SESSIONS",
-              "FEE_MULTIPLIER_LIMIT", "AUTO_SPEND_ENABLED", "NIGHT_SPEND_ENABLED", "NIGHT_SPEND_HOURS", "CHEAP_FEE_MULT", "KFA_CLAIM_RETRY_MIN", "KFA_MAX_TOKENS",
+              "FEE_MULTIPLIER_LIMIT", "AUTO_SPEND_ENABLED", "NIGHT_SPEND_ENABLED", "NIGHT_SPEND_HOURS", "CHEAP_FEE_MULT", "KFA_CLAIM_RETRY_MIN", "KFA_MAX_TOKENS", "KFA_TURNS",
               "KFA_REFUND_RESERVE", "KFA_FEE_WORST")
 
 
@@ -134,6 +134,7 @@ def get_cfg() -> dict[str, str]:
         "CHEAP_FEE_MULT": pick("CHEAP_FEE_MULT", default="20"),
         "KFA_CLAIM_RETRY_MIN": pick("KFA_CLAIM_RETRY_MIN", default="240"),
         "KFA_MAX_TOKENS": pick("KFA_MAX_TOKENS", default="4096"),
+        "KFA_TURNS": pick("KFA_TURNS", default="5"),
         "KFA_REFUND_RESERVE": pick("KFA_REFUND_RESERVE", default="2.5"),
         "KFA_FEE_WORST": pick("KFA_FEE_WORST", default="2.3"),
         "NVIDIA_API_KEY": pick("NVIDIA_API_KEY", "NVAPI_KEY", "NVIDIA_NIM_API_KEY"),
@@ -953,18 +954,27 @@ def run_flop_inference(prompt: str = "") -> dict:
         max_tokens = int(clamp_num(cfg["KFA_MAX_TOKENS"], 64, 8192, 4096))
         extra = [
             "--yes", "--per-session", str(per), "--max-per-session", str(max_per),
-            "--budget", f"{budget:.2f}", "--sessions", str(sessions), "--max-tokens", str(max_tokens),
+            "--budget", f"{budget:.2f}", "--sessions", str(sessions),
         ]
         if cfg["KFA_MODEL"]:
             extra += ["--model", cfg["KFA_MODEL"]]
         # Panel "Çarp" sınırı: kfa --yes ile bu çarpanın üstünde kanal açmaz (1–100).
         fee_lim = clamp_num(cfg["FEE_MULTIPLIER_LIMIT"], 1, 100, 50)
         extra += ["--max-fee-multiplier", f"{fee_lim:g}"]
+        # Çok turlu oturum (kfa 0.1.24): aynı kanalda ~33k tokenlık tablo üstünden art arda sorular → G_n (voucher) katlanır.
+        turns = int(clamp_num(cfg["KFA_TURNS"], 1, 20, 5))
+        if turns > 1:
+            # Çok turda kfa kısa yanıt (256) kullanır: G_n tablodan gelir, uzun yanıt turu 2,5 dk sınırına iter.
+            extra += ["--turns", str(turns)]
+        else:
+            extra += ["--max-tokens", str(max_tokens)]
+        # Prompt yalnız kullanıcı verirse gider: --prompt kfa'nın ölçüm tablosunu kapatır, G_n ve voucher düşer.
         user_prompt = single_line_sweep(prompt or "").strip()
-        extra += ["--prompt", (user_prompt or DEFAULT_SPEND_PROMPT)[:PROMPT_MAX_CHARS]]
+        if user_prompt:
+            extra += ["--prompt", user_prompt[:PROMPT_MAX_CHARS]]
         add_log(f"kfa spend başladı: bütçe {budget:.2f} FLOP (rezerv {reserve:g}), en çok {sessions} oturum (oturum başı {per}–{max_per} FLOP, "
-                f"model {cfg['KFA_MODEL'] or 'varsayılan'}, çarpan sınırı {fee_lim:g}x, max-tokens {max_tokens}, "
-                f"prompt {'kullanıcı' if user_prompt else 'varsayılan teknik'}).")
+                f"model {cfg['KFA_MODEL'] or 'varsayılan'}, çarpan sınırı {fee_lim:g}x, {turns} tur, max-tokens {max_tokens if turns == 1 else 'kfa (256)'}, "
+                f"prompt {'kullanıcı' if user_prompt else 'kfa ölçüm tablosu'}).")
         run_started = datetime.now(timezone.utc)
         ok, out = _run_kfa_once("spend", extra, timeout=sessions * 30 * 60 + 600)
         log_kfa_output("spend", out)
@@ -1702,6 +1712,7 @@ def panel_config() -> dict:
         "CHEAP_FEE_MULT": cfg["CHEAP_FEE_MULT"],
         "KFA_CLAIM_RETRY_MIN": cfg["KFA_CLAIM_RETRY_MIN"],
         "KFA_MAX_TOKENS": cfg["KFA_MAX_TOKENS"],
+        "KFA_TURNS": cfg["KFA_TURNS"],
         "KFA_REFUND_RESERVE": cfg["KFA_REFUND_RESERVE"],
         "KFA_FEE_WORST": cfg["KFA_FEE_WORST"],
     }
