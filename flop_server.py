@@ -92,7 +92,7 @@ SETTINGS_PATH = BASE_DIR / "panel_ayarlar.json"   # panelden değişen, gizli ol
 MODEL_TIERS = {"8b": "qwen/qwen3-8b", "16b": "qwen/qwen3-14b", "32b": "qwen/qwen3-32b-fp8"}
 PANEL_KEYS = ("KFA_MODEL_TIER", "KFA_MODEL", "KFA_PER_SESSION", "KFA_MAX_PER_SESSION", "KFA_MAX_SESSIONS",
               "FEE_MULTIPLIER_LIMIT", "AUTO_SPEND_ENABLED", "KFA_CLAIM_RETRY_MIN", "KFA_MAX_TOKENS",
-              "KFA_REFUND_RESERVE")
+              "KFA_REFUND_RESERVE", "KFA_FEE_WORST")
 
 
 def load_panel_settings() -> dict[str, str]:
@@ -132,6 +132,7 @@ def get_cfg() -> dict[str, str]:
         "KFA_CLAIM_RETRY_MIN": pick("KFA_CLAIM_RETRY_MIN", default="240"),
         "KFA_MAX_TOKENS": pick("KFA_MAX_TOKENS", default="4096"),
         "KFA_REFUND_RESERVE": pick("KFA_REFUND_RESERVE", default="2.5"),
+        "KFA_FEE_WORST": pick("KFA_FEE_WORST", default="2.3"),
         "NVIDIA_API_KEY": pick("NVIDIA_API_KEY", "NVAPI_KEY", "NVIDIA_NIM_API_KEY"),
         "NVIDIA_MODEL": pick("NVIDIA_MODEL", default="nvidia/nemotron-3.5-lightning-30b-a3b"),
         "X_BEARER_TOKEN": pick("X_BEARER_TOKEN", "TWITTER_BEARER_TOKEN", "X_API_BEARER_TOKEN"),
@@ -935,13 +936,17 @@ def run_flop_inference(prompt: str = "") -> dict:
         max_per = max(max_per, per)
         # İade rezervi: başarısız oturumun iade ücretini (~1,35 FLOP @100x) karşılamak için en az 2,5 FLOP kalır.
         reserve = max(MIN_REFUND_RESERVE, clamp_num(cfg["KFA_REFUND_RESERVE"], MIN_REFUND_RESERVE, 50, MIN_REFUND_RESERVE))
-        budget = round(bal_flop - reserve, 2)
-        if budget < per:
-            msg = (f"Bakiye yetersiz: {bal_flop:.4f} FLOP. {reserve:g} FLOP iade rezervi + en az {per:g} FLOP oturum "
-                   f"= {reserve + per:.2f} FLOP gerekir; harcama başlatılmadı.")
-            add_log(msg, "ERROR")
+        avail = round(bal_flop - reserve, 2)
+        # kfa --budget yalnız miner ödemesini sayar; ağ ücretleri (açma + başarısızsa iade, @100x ~2,3 FLOP) ayrıca
+        # gider. Rezervin altına inmemek için her oturuma en kötü durum maliyeti (max_per + ücret) ayrılır.
+        fee_worst = clamp_num(cfg["KFA_FEE_WORST"], 0, 20, 2.3)
+        sessions = min(int(cfg["KFA_MAX_SESSIONS"]), int(avail // max(max_per + fee_worst, 0.01)))
+        if sessions < 1:
+            msg = (f"Bakiye yetersiz: {bal_flop:.4f} FLOP. {reserve:g} FLOP rezerv + bir oturumun en kötü maliyeti "
+                   f"({max_per:g} ödeme + {fee_worst:g} ağ ücreti) = {reserve + max_per + fee_worst:.2f} FLOP gerekir; harcama başlatılmadı.")
+            add_log(msg, "WARN")
             raise RuntimeError(msg)
-        sessions = max(1, min(int(cfg["KFA_MAX_SESSIONS"]), int(budget // max(per, 0.01))))
+        budget = round(min(avail, sessions * max_per), 2)
         max_tokens = int(clamp_num(cfg["KFA_MAX_TOKENS"], 64, 8192, 4096))
         extra = [
             "--yes", "--per-session", str(per), "--max-per-session", str(max_per),
@@ -1614,6 +1619,7 @@ def panel_config() -> dict:
         "KFA_CLAIM_RETRY_MIN": cfg["KFA_CLAIM_RETRY_MIN"],
         "KFA_MAX_TOKENS": cfg["KFA_MAX_TOKENS"],
         "KFA_REFUND_RESERVE": cfg["KFA_REFUND_RESERVE"],
+        "KFA_FEE_WORST": cfg["KFA_FEE_WORST"],
     }
 
 

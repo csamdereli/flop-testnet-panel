@@ -55,7 +55,7 @@ FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoy
 - Önemli olaylar (bot durması, hata, kullanıcı onayı gereken iş, iş bitişi) tek satırla "Merkez – Tüm Projeler" oturumuna (`local_92bf88ca-3940-417e-89e1-c3b5c7f66bdc`) SendMessage ile bildirilir; rutin şeyler bildirilmez (2026-12-06).
 
 ## Açık işler
-- Harcama yine çarpan yüzünden duruyor (22.12: ağ 100x > panel Çarp 53x). SDK sorunu çözüldü.
+- 22.12 gece denemesi (kullanıcı onayı, Çarp 100, 2 oturum): 4 oturumdan 1 kesinleşti, ağ ücretleri ~6,45 FLOP; bakiye 17,40 → 10,45. Rezerv şimdi 10 (eldeki korunur, yalnız faucet FLOP'u harcanır). Faucet 04:53'te 10 FLOP verdi (bakiye 20,45). Sunucu 04:55'te yeni ücret korumasıyla yeniden başlatıldı; ilk tur bütçe 2,00, 2 oturum (en kötü durumda bakiye ~13,85). Faucet otomatik yalnız bakiye < Per+0,1 iken istenir → başarılı oturumdan sonra panel "Faucet" ile elle istemek gerekir.
 - 19.12 kfa spend değişiklikleri (max-tokens 4096, varsayılan prompt, 2.5 rezerv, aggregateGn uyarısı) devrede (13:42); kesinleşmiş gerçek oturumda henüz doğrulanmadı (çarpan ~100x > 50x). Not: `--prompt` verilince kfa ölçüm tablosunu göndermez (prompt token azalır).
 - kfa testlerinde 1 eski hata: "spend: pays the best miner until the budget is used" (değişiklikten önce de başarısızdı).
 - Ağ ücret çarpanı ~100x (18.12): 50x sınırında kfa kanal açmıyor; bilinçli. Sınırı paneldeki "Çarp" değiştirir.
@@ -69,6 +69,7 @@ FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoy
 - İlk iş: loga bak (`/api/status`), çarpan ve faucet durumunu kullanıcıya söyle; yukarıdaki kilitlenme kararını sor.
 
 ## Geçmiş
+- 22.12.2026 04:5x: Gece denemesinde rezerv (13) aşıldı: kfa --budget ağ ücretlerini saymıyor (2. tur bütçe 1,48, ücret 4,03). Düzeltme: oturum sayısı = (bakiye − rezerv) // (max_per + KFA_FEE_WORST [vars. 2,3]); kfa bütçesi = oturum × max_per. Rezerv 13 → 10.
 - 22.12.2026 01:4x: Kontrol: SDK oto-güncelleme gerçekte çalıştı (21.12 23:05, 0.17.2 → 0.18.0, runtime 1014058 tanınıyor). Global flop CLI 0.12.4 → 0.13.0 (bakiye sorgusu OK). kfa testleri 92/93. Bakiye 17,40; çarpan 100x > 53x olduğu için kanal açılmıyor.
 - 21.12.2026 22:2x: Harcama durdu: zincir runtime 1014058, SDK 0.17.2 en çok 1014057 tanıyor (npm'de daha yenisi yok). kfa hata metni kriptolia linki yerine ağ/SDK sürümünü gösterir (`lib.mjs`, `sdkVersion()`); `maybe_update_kfa_sdk()`: uyumsuzlukta en çok 30 dk'da bir npm'e bakar (ağ hatasında 5 dk), yeni SDK varsa `kfa`'ya kurar ve spend'i 1 kez yeniden dener. kfa testleri 92/93 (eski hata). Sunucu yeniden başlatıldı.
 - 19.12.2026 13:4x: kfa spend: `--max-tokens` (KFA_MAX_TOKENS, vars. 4096), her zaman `--prompt` (kullanıcı ya da `DEFAULT_SPEND_PROMPT`, 2000 krk sınır), bütçe = bakiye − iade rezervi (KFA_REFUND_RESERVE, en az 2.5; yetmezse ERROR log), `warn_low_compute()` aggregateGn<20000 → WARN. Yedekler `*.bak-20261219-1332`. Sahte veriyle test OK; sunucu 13:42'de /api/restart ile yeniden başlatıldı, ilk spend yeni ayarlarla başladı (bütçe 14.90, rezerv 2.5).
