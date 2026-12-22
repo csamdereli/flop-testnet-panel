@@ -797,9 +797,9 @@ def log_kfa_output(command: str, out: str) -> None:
         add_log(f"kfa {command}: {ln[:220]}", "WARN" if ("Hata" in ln or "HATA" in ln or "başlatılmadı" in ln) else "INFO")
 
 
-def request_testnet_faucet() -> dict:
+def request_testnet_faucet(retry_min: str | None = None) -> dict:
     cfg = get_cfg()
-    retry_min = cfg["KFA_CLAIM_RETRY_MIN"]
+    retry_min = retry_min or cfg["KFA_CLAIM_RETRY_MIN"]
     st = load_state()
     st["last_claim_attempt_ts"] = int(time.time())
     save_state(st)
@@ -1101,6 +1101,8 @@ def kfa_job() -> None:
                 INFERENCE_LOCK.release()
             check_testnet_and_balance()
             bal = parse_balance_float(load_state().get("last_balance", "0"))
+        periodic_faucet_try()
+        bal = parse_balance_float(load_state().get("last_balance", "0"))
         if not _truthy(cfg["AUTO_SPEND_ENABLED"]):
             reason = night_spend_reason(cfg, load_state())
             if not reason:
@@ -1121,6 +1123,60 @@ def kfa_job() -> None:
         KFA_JOB_LOCK.release()
 
 
+UPSTREAM_CHECK_SEC = 3600
+FAUCET_TRY_SEC = 6 * 3600
+
+
+def check_upstream_kfa() -> None:
+    """Saatte bir kriptolia/flop-agent main dalına bakar; çatal tabanımızdan (KFA_COMMIT.txt) yeni commit varsa haber verir."""
+    st = load_state()
+    now = int(time.time())
+    if now - int(st.get("last_upstream_check_ts", 0)) < UPSTREAM_CHECK_SEC:
+        return
+    st["last_upstream_check_ts"] = now
+    save_state(st)
+    try:
+        base = (KFA_DIR / "KFA_COMMIT.txt").read_text(encoding="utf-8").strip()
+        # git ls-remote: GitHub API hız sınırına (429) takılmaz.
+        res = subprocess.run(["git", "ls-remote", "https://github.com/kriptolia/flop-agent.git", "refs/heads/main"],
+                             capture_output=True, text=True, timeout=60,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        sha = (res.stdout.split() or [""])[0]
+        if not sha or sha.startswith(base):
+            return
+        ver = ""
+        try:
+            ver = requests.get(f"https://raw.githubusercontent.com/kriptolia/flop-agent/{sha}/package.json", timeout=20).json().get("version", "")
+        except Exception:
+            pass
+        st = load_state()
+        if st.get("upstream_new_sha") != sha[:7]:
+            st["upstream_new_sha"] = sha[:7]
+            st["upstream_new_version"] = ver
+            save_state(st)
+            msg = f"Kriptolia flop-agent yeni sürüm: {ver or '?'} (commit {sha[:7]}, bizim taban {base}). Birleştirme gerekiyor."
+            add_log(msg, "WARN")
+            send_windows_notification("kfa: yeni Kriptolia sürümü", msg)
+    except Exception as exc:
+        add_log(f"Kriptolia sürüm kontrolü başarısız: {exc}", "WARN")
+
+
+def periodic_faucet_try() -> None:
+    """6 saatte bir faucet'i dener (bakiye yüksek olsa da): hak açılmışsa kaçırılmasın. Red zararsızdır."""
+    st = load_state()
+    now = int(time.time())
+    if not st.get("faucet_online") or now - int(st.get("last_claim_attempt_ts", 0)) < FAUCET_TRY_SEC:
+        return
+    if not INFERENCE_LOCK.acquire(blocking=False):
+        return
+    try:
+        add_log("Periyodik faucet denemesi (6 saatte bir, en çok 30 dk).")
+        request_testnet_faucet("30")
+    finally:
+        INFERENCE_LOCK.release()
+    check_testnet_and_balance()
+
+
 def worker_cycle() -> None:
     st = load_state()
     if not st.get("worker_enabled"):
@@ -1130,6 +1186,10 @@ def worker_cycle() -> None:
             fetch_x_tweets(summarize=True)
         except Exception as exc:
             add_log(f"Otonom X kontrol hatası: {exc}", "WARN")
+    try:
+        check_upstream_kfa()
+    except Exception as exc:
+        add_log(f"Kriptolia kontrol hatası: {exc}", "WARN")
     if not INFERENCE_LOCK.locked() and not KFA_JOB_LOCK.locked():
         threading.Thread(target=kfa_job, daemon=True).start()
 
