@@ -70,6 +70,7 @@ FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoy
 - İlk iş: loga bak (`/api/status`), çarpan ve faucet durumunu kullanıcıya söyle; yukarıdaki kilitlenme kararını sor.
 
 ## Geçmiş
+- 22.12.2026 11:3x: Kullanıcı isteğiyle otomatik harcama kapatıldı (panel_ayarlar AUTO_SPEND_ENABLED=0). 11:15 turu yarıda kesilmedi (açık kanal/iade bozulmasın). Bakiye 16,64.
 - 22.12.2026 11:1x: Panele anlık ücret çarpanı eklendi (Kalan Bakiye kartı, "Çarpan: Nx (sınır Mx, saat)"; sınır üstü kırmızı). `kfa/fee_multiplier.mjs` zincirden okur; `refresh_fee_multiplier()` kfa_job içinde en çok 15 dk'da bir (hata: 5 dk sonra tekrar). Sunucu yeniden başlatıldı.
 - 22.12.2026 04:5x: Gece denemesinde rezerv (13) aşıldı: kfa --budget ağ ücretlerini saymıyor (2. tur bütçe 1,48, ücret 4,03). Düzeltme: oturum sayısı = (bakiye − rezerv) // (max_per + KFA_FEE_WORST [vars. 2,3]); kfa bütçesi = oturum × max_per. Rezerv 13 → 10.
 - 22.12.2026 01:4x: Kontrol: SDK oto-güncelleme gerçekte çalıştı (21.12 23:05, 0.17.2 → 0.18.0, runtime 1014058 tanınıyor). Global flop CLI 0.12.4 → 0.13.0 (bakiye sorgusu OK). kfa testleri 92/93. Bakiye 17,40; çarpan 100x > 53x olduğu için kanal açılmıyor.
