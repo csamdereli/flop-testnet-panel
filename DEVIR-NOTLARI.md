@@ -1,6 +1,6 @@
 # flop-agent — Devir Notları
 
-Son güncelleme: 2026-12-22
+Son güncelleme: 2026-12-23
 
 ## Ne
 FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoya (kriptolia) çalışma zamanı bağımlılığı YOK.
@@ -71,6 +71,7 @@ FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoy
 - İlk iş: loga bak (`/api/status`), çarpan ve faucet durumunu kullanıcıya söyle; yukarıdaki kilitlenme kararını sor.
 
 ## Geçmiş
+- 23.12.2026 00:3x (gözetim): Bakiye 13,87, çarpan 100x, voucher 97 kesinleşmiş (~64,6 FLOP tahmini), son 24 saatte 1. Faucet istenmedi (04:53 hibesinden sonra kesinleşmiş oturum yok, kural reddeder; 22:00 periyodik deneme "kapasite dolu"). kfa çatalı kriptolia 0.1.26 (aee70d7) ile üç yollu birleştirildi, çakışma yok, yerel değişiklikler korundu; yeni `tasks.mjs` (çok turlu görevler), uzun oturumda ek miner kaynağı hayesfloptribe.com dizini (yalnız GET, adres/endpoint; zincirde doğrulanır). Testler 173/174 (eski hata). /api/restart → panel "yerel 0.1.26". FLOP duyurusu yok (runtime 1.14.58 zaten destekli).
 - 22.12.2026 21:5x: Kullanıcı 3 gün (25.12 akşamına kadar) tam kontrolü Claude'a verdi. Sunucuya: `check_upstream_kfa()` saatte bir `git ls-remote` ile kriptolia/flop-agent main'e bakar (GitHub API 429 veriyordu), KFA_COMMIT.txt'den farklıysa WARN + Windows bildirimi + state `upstream_new_sha/version`; `periodic_faucet_try()` 6 saatte bir faucet dener (retry 30 dk). "FLOP 3 gün gözetim" zamanlanmış görevi 3 saatte bir kontrol eder (birleştirme, faucet, X).
 - 22.12.2026 15:00: İlk 5 turlu elle deneme (14:43): 2 oturum da olmadı (biri hizmet vermedi; diğeri 1 tur 1,39M G_n işledi ama kapanış doğrulanamadı, miner 503). Ücret ~1,89, ~1,76 FLOP kanallarda kilitli (iade ücreti 1,39 > kanal tutarı olduğundan 0.1.24 iadeyi ücret düşene kadar bekletebilir). Bakiye 12,99. Kullanıcı rezervi 8 yaptı (15:0x): gece en çok 1 oturum (12,99−8=4,99 → 1×3,3).
 - 22.12.2026 14:3x: kfa çatalı kriptolia 0.1.24 (ecf0bce) ile üç yollu birleştirildi (bizim Türkçe SDK mesajı, kapalı güncelleme kontrolü, sdk ^0.18.0 korundu). Yeni: çok turlu oturum (--turns), RPC yedekleri (publicnode, rubynodes), kârsız iade bekletme, miner asgarisi öğrenme. Düzeltme: `miners --turns` NaN (p.blockSeconds yok → DEFAULT_BLOCK_SECONDS). Panel: KFA_TURNS (vars. 5); --prompt artık yalnız kullanıcı verirse (prompt kfa ölçüm tablosunu kapatıyor, G_n/voucher düşüyordu); --max-tokens yalnız tek turda (çok turda kfa 256). kfa testleri 121/122 (eski hata).
