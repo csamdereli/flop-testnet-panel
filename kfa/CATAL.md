@@ -1,6 +1,6 @@
 # kfa — flop-agent yerel çatalı
 
-Bu klasör, kriptolia/flop-agent v0.1.24 (commit ecf0bce; 22.12 üç yollu birleştirildi, taban d3dbac6, MIT lisansı, bkz. `LICENSE`) tabanlı
+Bu klasör, kriptolia/flop-agent v0.1.26 (commit aee70d7; 23.12 üç yollu birleştirildi, taban ecf0bce, MIT lisansı, bkz. `LICENSE`) tabanlı
 **projenin kendi kopyasıdır**. Dış repoya çalışma zamanında bağımlılık yoktur:
 
 - `flop_server.py` kfa'yı dışarıdan indirmez/güncellemez (eski otomatik zip güncellemesi kaldırıldı).
