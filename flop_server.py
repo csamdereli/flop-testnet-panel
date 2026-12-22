@@ -1015,6 +1015,36 @@ def clamp_num(val, lo: float, hi: float, default: float) -> float:
     return min(hi, max(lo, x))
 
 
+FEE_MULT_INTERVAL_SEC = 900
+
+
+def refresh_fee_multiplier(force: bool = False) -> None:
+    """Zincirin anlık ücret çarpanını en çok 15 dakikada bir okuyup state'e yazar (panel gösterir)."""
+    st = load_state()
+    now = int(time.time())
+    if not force and now - int(st.get("fee_multiplier_ts", 0)) < FEE_MULT_INTERVAL_SEC:
+        return
+    node_bin = find_node_bin()
+    script = KFA_DIR / "fee_multiplier.mjs"
+    if not node_bin or not script.exists():
+        return
+    try:
+        res = subprocess.run([node_bin, str(script)], cwd=str(KFA_DIR), env=node_env(), capture_output=True,
+                             text=True, encoding="utf-8", errors="replace", timeout=90,
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        data = extract_json_object(res.stdout) or {}
+    except Exception as exc:
+        data = {"error": str(exc)[:160]}
+    st = load_state()
+    if isinstance(data.get("multiplier"), (int, float)):
+        st["fee_multiplier"] = round(float(data["multiplier"]), 2)
+        st["fee_multiplier_ts"] = now
+    else:
+        st["fee_multiplier_ts"] = now - FEE_MULT_INTERVAL_SEC + 300
+        add_log(f"Ücret çarpanı okunamadı: {data.get('error', 'bilinmiyor')}", "WARN")
+    save_state(st)
+
+
 def kfa_job() -> None:
     """Arka plan: bakiye düşükse faucet (saatte en çok 1), Oto açıksa harca. Aynı anda tek kopya çalışır."""
     if INFERENCE_LOCK.locked() or not KFA_JOB_LOCK.acquire(blocking=False):
@@ -1023,6 +1053,7 @@ def kfa_job() -> None:
         cfg = get_cfg()
         per = clamp_num(cfg["KFA_PER_SESSION"], 0.1, 10, 0.8)
         check_testnet_and_balance()
+        refresh_fee_multiplier()
         now = int(time.time())
         st = load_state()
         bal = parse_balance_float(st.get("last_balance", "0"))
@@ -1264,6 +1295,7 @@ v5Refresh(); setInterval(v5Refresh,15000);
       <div class="text-[10px] uppercase tracking-wider text-slate-400">Kalan Bakiye</div>
       <div id="kpi-bal" class="text-lg font-bold text-white mono mt-0.5">0 FLOP</div>
       <div id="kpi-faucet" class="text-[10px] text-slate-400">Faucet: -</div>
+      <div id="kpi-mult" class="text-[10px] text-slate-400">Çarpan: -</div>
     </div>
     <div class="card px-3.5 py-2.5 border-emerald-500/30">
       <div class="text-[10px] uppercase tracking-wider text-emerald-400">Tahmini Voucher (G_n / Kompute)</div>
@@ -1402,6 +1434,15 @@ v5Refresh(); setInterval(v5Refresh,15000);
         }
         document.getElementById('kpi-bal').textContent = prettyBal + ' FLOP';
         document.getElementById('kpi-faucet').textContent = 'Faucet: ' + (st.faucet_online ? 'Çevrimiçi' : 'Kapalı/Bekliyor');
+        {
+          const m = st.fee_multiplier, lim = Number((d.config || {}).FEE_MULTIPLIER_LIMIT || 50);
+          const el = document.getElementById('kpi-mult');
+          if (typeof m === 'number') {
+            const t = st.fee_multiplier_ts ? new Date(st.fee_multiplier_ts * 1000).toLocaleTimeString('tr-TR', {hour: '2-digit', minute: '2-digit'}) : '';
+            el.textContent = 'Çarpan: ' + m + 'x (sınır ' + lim + 'x' + (t ? ', ' + t : '') + ')';
+            el.className = 'text-[10px] ' + (m > lim ? 'text-rose-400' : (m > 20 ? 'text-amber-400' : 'text-emerald-400'));
+          } else { el.textContent = 'Çarpan: -'; el.className = 'text-[10px] text-slate-400'; }
+        }
         document.getElementById('kpi-voucher').textContent = '~' + (v.est_voucher_flop || 0) + ' FLOP';
         document.getElementById('kpi-paid').textContent = 'Net Ödenen: ' + (v.total_paid_flop || 0) + ' FLOP';
         document.getElementById('kpi-settled').textContent = String(v.settled_count || 0);

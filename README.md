@@ -35,3 +35,7 @@ python -m venv .venv && .venv\Scripts\pip install -r requirements.txt
 cd kfa && npm ci --ignore-scripts
 ```
 Gizli ayarlar `admin.env` içinde (repoda yok).
+
+## Anlık ücret çarpanı
+
+Panelin "Kalan Bakiye" kartında zincirin anlık ücret çarpanı görünür (`kfa/fee_multiplier.mjs`, 15 dakikada bir). Çarpan "Çarp" sınırının üstündeyse kırmızı yazılır; o durumda kfa kanal açmaz.
