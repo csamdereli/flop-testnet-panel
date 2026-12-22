@@ -70,6 +70,7 @@ FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoy
 - İlk iş: loga bak (`/api/status`), çarpan ve faucet durumunu kullanıcıya söyle; yukarıdaki kilitlenme kararını sor.
 
 ## Geçmiş
+- 22.12.2026 11:5x: Gece modu: AUTO_SPEND kapalıyken NIGHT_SPEND_ENABLED=1 ise harcama yalnız NIGHT_SPEND_HOURS (vars. 1-6, yerel saat) içinde ya da çarpan ≤ CHEAP_FEE_MULT (vars. 20x, son 1 saatte okunmuş) iken yapılır. Kesinleşmiş oturumdan sonra faucet otomatik istenir. Gösterge kartındaki Çarpan / Kanal Açma / İade Ek / Kilit artık zincirden (fee_multiplier.mjs + channelFeesNow) dolar. Açık: panel_ayarlar AUTO_SPEND=0, NIGHT_SPEND=1.
 - 22.12.2026 11:3x: Kullanıcı isteğiyle otomatik harcama kapatıldı (panel_ayarlar AUTO_SPEND_ENABLED=0). 11:15 turu yarıda kesilmedi (açık kanal/iade bozulmasın). Bakiye 16,64.
 - 22.12.2026 11:1x: Panele anlık ücret çarpanı eklendi (Kalan Bakiye kartı, "Çarpan: Nx (sınır Mx, saat)"; sınır üstü kırmızı). `kfa/fee_multiplier.mjs` zincirden okur; `refresh_fee_multiplier()` kfa_job içinde en çok 15 dk'da bir (hata: 5 dk sonra tekrar). Sunucu yeniden başlatıldı.
 - 22.12.2026 04:5x: Gece denemesinde rezerv (13) aşıldı: kfa --budget ağ ücretlerini saymıyor (2. tur bütçe 1,48, ücret 4,03). Düzeltme: oturum sayısı = (bakiye − rezerv) // (max_per + KFA_FEE_WORST [vars. 2,3]); kfa bütçesi = oturum × max_per. Rezerv 13 → 10.

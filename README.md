@@ -39,3 +39,7 @@ Gizli ayarlar `admin.env` içinde (repoda yok).
 ## Anlık ücret çarpanı
 
 Panelin "Kalan Bakiye" kartında zincirin anlık ücret çarpanı görünür (`kfa/fee_multiplier.mjs`, 15 dakikada bir). Çarpan "Çarp" sınırının üstündeyse kırmızı yazılır; o durumda kfa kanal açmaz.
+
+## Gece modu
+
+`panel_ayarlar.json`: `NIGHT_SPEND_ENABLED=1` ve `AUTO_SPEND_ENABLED=0` iken motor yalnız `NIGHT_SPEND_HOURS` (varsayılan `1-6`) saatlerinde ya da çarpan `CHEAP_FEE_MULT` (varsayılan 20x) altına inince harcar. Kesinleşmiş oturumdan sonra faucet kendiliğinden istenir. Rezerv ve ücret koruması aynen geçerlidir.

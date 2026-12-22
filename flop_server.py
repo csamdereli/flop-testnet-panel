@@ -91,7 +91,7 @@ def keystore_address(ks_name: str) -> str:
 SETTINGS_PATH = BASE_DIR / "panel_ayarlar.json"   # panelden değişen, gizli olmayan ayarlar (admin.env'in önüne geçer)
 MODEL_TIERS = {"8b": "qwen/qwen3-8b", "16b": "qwen/qwen3-14b", "32b": "qwen/qwen3-32b-fp8"}
 PANEL_KEYS = ("KFA_MODEL_TIER", "KFA_MODEL", "KFA_PER_SESSION", "KFA_MAX_PER_SESSION", "KFA_MAX_SESSIONS",
-              "FEE_MULTIPLIER_LIMIT", "AUTO_SPEND_ENABLED", "KFA_CLAIM_RETRY_MIN", "KFA_MAX_TOKENS",
+              "FEE_MULTIPLIER_LIMIT", "AUTO_SPEND_ENABLED", "NIGHT_SPEND_ENABLED", "NIGHT_SPEND_HOURS", "CHEAP_FEE_MULT", "KFA_CLAIM_RETRY_MIN", "KFA_MAX_TOKENS",
               "KFA_REFUND_RESERVE", "KFA_FEE_WORST")
 
 
@@ -129,6 +129,9 @@ def get_cfg() -> dict[str, str]:
         "KFA_MODEL_TIER": pick("KFA_MODEL_TIER", default=""),
         "FEE_MULTIPLIER_LIMIT": pick("FEE_MULTIPLIER_LIMIT", default="50"),
         "AUTO_SPEND_ENABLED": pick("AUTO_SPEND_ENABLED", default="1"),
+        "NIGHT_SPEND_ENABLED": pick("NIGHT_SPEND_ENABLED", default="0"),
+        "NIGHT_SPEND_HOURS": pick("NIGHT_SPEND_HOURS", default="1-6"),
+        "CHEAP_FEE_MULT": pick("CHEAP_FEE_MULT", default="20"),
         "KFA_CLAIM_RETRY_MIN": pick("KFA_CLAIM_RETRY_MIN", default="240"),
         "KFA_MAX_TOKENS": pick("KFA_MAX_TOKENS", default="4096"),
         "KFA_REFUND_RESERVE": pick("KFA_REFUND_RESERVE", default="2.5"),
@@ -1029,7 +1032,9 @@ def refresh_fee_multiplier(force: bool = False) -> None:
     if not node_bin or not script.exists():
         return
     try:
-        res = subprocess.run([node_bin, str(script)], cwd=str(KFA_DIR), env=node_env(), capture_output=True,
+        env = node_env()
+        env["KFA_ADDRESS"] = get_cfg().get("WALLET_ADDRESS", "")
+        res = subprocess.run([node_bin, str(script)], cwd=str(KFA_DIR), env=env, capture_output=True,
                              text=True, encoding="utf-8", errors="replace", timeout=90,
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         data = extract_json_object(res.stdout) or {}
@@ -1038,11 +1043,32 @@ def refresh_fee_multiplier(force: bool = False) -> None:
     st = load_state()
     if isinstance(data.get("multiplier"), (int, float)):
         st["fee_multiplier"] = round(float(data["multiplier"]), 2)
+        st["fee_open_flop"] = data.get("open")
+        st["fee_refund_flop"] = data.get("refund")
         st["fee_multiplier_ts"] = now
     else:
         st["fee_multiplier_ts"] = now - FEE_MULT_INTERVAL_SEC + 300
         add_log(f"Ücret çarpanı okunamadı: {data.get('error', 'bilinmiyor')}", "WARN")
     save_state(st)
+
+
+def _truthy(val) -> bool:
+    return str(val).strip().lower() in ("1", "true", "evet", "on")
+
+
+def night_spend_reason(cfg: dict, st: dict) -> str:
+    """Gece modu: oto harcama kapalıyken de harcama izni. Gece penceresinde ya da çarpan ucuzken izin verir; değilse ''."""
+    if not _truthy(cfg.get("NIGHT_SPEND_ENABLED", "0")):
+        return ""
+    mult = st.get("fee_multiplier")
+    cheap = clamp_num(cfg.get("CHEAP_FEE_MULT", "20"), 1, 100, 20)
+    if isinstance(mult, (int, float)) and mult <= cheap and int(time.time()) - int(st.get("fee_multiplier_ts", 0)) < 3600:
+        return f"çarpan ucuz ({mult}x ≤ {cheap:g}x)"
+    m = re.fullmatch(r"\s*(\d{1,2})\s*-\s*(\d{1,2})\s*", str(cfg.get("NIGHT_SPEND_HOURS", "1-6")))
+    start, end = (int(m.group(1)) % 24, int(m.group(2)) % 24) if m else (1, 6)
+    hour = datetime.now().hour
+    inside = start <= hour < end if start < end else (hour >= start or hour < end)
+    return f"gece penceresi {start:02d}:00–{end:02d}:00" if inside else ""
 
 
 def kfa_job() -> None:
@@ -1065,10 +1091,20 @@ def kfa_job() -> None:
                 INFERENCE_LOCK.release()
             check_testnet_and_balance()
             bal = parse_balance_float(load_state().get("last_balance", "0"))
-        if cfg["AUTO_SPEND_ENABLED"].strip().lower() not in ("1", "true", "evet", "on"):
-            return
+        if not _truthy(cfg["AUTO_SPEND_ENABLED"]):
+            reason = night_spend_reason(cfg, load_state())
+            if not reason:
+                return
+            add_log(f"Gece modu harcama denemesi: {reason}.")
         if bal >= per + 0.1:
-            run_flop_inference()
+            res = run_flop_inference()
+            if res.get("sessions", 0) > 0 and load_state().get("faucet_online") and INFERENCE_LOCK.acquire(blocking=False):
+                try:
+                    add_log("Kesinleşmiş oturum var; faucet isteniyor.")
+                    request_testnet_faucet()
+                finally:
+                    INFERENCE_LOCK.release()
+                check_testnet_and_balance()
     except Exception as exc:
         add_log(f"kfa işi hatası: {exc}", "WARN")
     finally:
@@ -1209,6 +1245,10 @@ async function v5Refresh(){
       if(!refC){const x=m.match(/iade\s*~?([0-9]+(?:\.[0-9]+)?)/i); if(x) refC=x[1];}
       if(mult&&openC&&refC) break;
     }
+    const st=(j.state||{});
+    if(typeof st.fee_multiplier==='number') mult=st.fee_multiplier;
+    if(typeof st.fee_open_flop==='number') openC=st.fee_open_flop.toFixed(2);
+    if(typeof st.fee_refund_flop==='number') refC=st.fee_refund_flop.toFixed(2);
     const cfg=(j.config||{});
     v5FillInputs(cfg);
     const lim=Number(cfg.FEE_MULTIPLIER_LIMIT||document.getElementById('v5-lim').value||50);
@@ -1657,6 +1697,9 @@ def panel_config() -> dict:
         "KFA_MAX_SESSIONS": cfg["KFA_MAX_SESSIONS"],
         "FEE_MULTIPLIER_LIMIT": cfg["FEE_MULTIPLIER_LIMIT"],
         "AUTO_SPEND_ENABLED": cfg["AUTO_SPEND_ENABLED"],
+        "NIGHT_SPEND_ENABLED": cfg["NIGHT_SPEND_ENABLED"],
+        "NIGHT_SPEND_HOURS": cfg["NIGHT_SPEND_HOURS"],
+        "CHEAP_FEE_MULT": cfg["CHEAP_FEE_MULT"],
         "KFA_CLAIM_RETRY_MIN": cfg["KFA_CLAIM_RETRY_MIN"],
         "KFA_MAX_TOKENS": cfg["KFA_MAX_TOKENS"],
         "KFA_REFUND_RESERVE": cfg["KFA_REFUND_RESERVE"],
