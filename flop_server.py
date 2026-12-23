@@ -91,7 +91,7 @@ def keystore_address(ks_name: str) -> str:
 SETTINGS_PATH = BASE_DIR / "panel_ayarlar.json"   # panelden değişen, gizli olmayan ayarlar (admin.env'in önüne geçer)
 MODEL_TIERS = {"8b": "qwen/qwen3-8b", "16b": "qwen/qwen3-14b", "32b": "qwen/qwen3-32b-fp8"}
 PANEL_KEYS = ("KFA_MODEL_TIER", "KFA_MODEL", "KFA_PER_SESSION", "KFA_MAX_PER_SESSION", "KFA_MAX_SESSIONS",
-              "FEE_MULTIPLIER_LIMIT", "AUTO_SPEND_ENABLED", "NIGHT_SPEND_ENABLED", "NIGHT_SPEND_HOURS", "CHEAP_FEE_MULT", "KFA_CLAIM_RETRY_MIN", "KFA_MAX_TOKENS", "KFA_TURNS",
+              "FEE_MULTIPLIER_LIMIT", "AUTO_SPEND_ENABLED", "NIGHT_SPEND_ENABLED", "NIGHT_SPEND_HOURS", "CHEAP_FEE_MULT", "NIGHT_LOSS_LIMIT", "KFA_CLAIM_RETRY_MIN", "KFA_MAX_TOKENS", "KFA_TURNS",
               "KFA_REFUND_RESERVE", "KFA_FEE_WORST")
 
 
@@ -132,6 +132,7 @@ def get_cfg() -> dict[str, str]:
         "NIGHT_SPEND_ENABLED": pick("NIGHT_SPEND_ENABLED", default="0"),
         "NIGHT_SPEND_HOURS": pick("NIGHT_SPEND_HOURS", default="1-6"),
         "CHEAP_FEE_MULT": pick("CHEAP_FEE_MULT", default="20"),
+        "NIGHT_LOSS_LIMIT": pick("NIGHT_LOSS_LIMIT", default="6"),
         "KFA_CLAIM_RETRY_MIN": pick("KFA_CLAIM_RETRY_MIN", default="240"),
         "KFA_MAX_TOKENS": pick("KFA_MAX_TOKENS", default="4096"),
         "KFA_TURNS": pick("KFA_TURNS", default="5"),
@@ -611,6 +612,22 @@ def run_flop_cli(args: list[str], timeout: int = 45, env: dict | None = None) ->
         return False, "CLI komutu zaman aşımına uğradı."
     except Exception as exc:
         return False, str(exc)
+
+
+TG_TOOL = Path(r"D:\Claude\Youtube\tg_onay\tg_onay.py")
+
+
+def send_telegram(text: str) -> None:
+    """Kullanıcının kendi Telegram onay botuna kısa bilgi (tg_onay.py mesaj). Yoksa sessizce geçer."""
+    if not TG_TOOL.exists():
+        return
+    try:
+        subprocess.run([sys.executable if Path(sys.executable).name.lower().startswith("python") else "python",
+                        str(TG_TOOL), "mesaj", "--metin", text[:900]], cwd=str(TG_TOOL.parent), capture_output=True,
+                       timeout=60, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                       env=dict(os.environ, PYTHONIOENCODING="utf-8"))
+    except Exception as exc:
+        add_log(f"Telegram bildirimi gönderilemedi: {exc}", "WARN")
 
 
 def send_windows_notification(title: str, message: str) -> None:
@@ -1107,7 +1124,25 @@ def kfa_job() -> None:
             reason = night_spend_reason(cfg, load_state())
             if not reason:
                 return
-            add_log(f"Gece modu harcama denemesi: {reason}.")
+            # Gecelik zarar sınırı: gece/ucuz-çarpan harcamaları günün ilk denemesindeki bakiyeden en çok N FLOP düşürebilir.
+            limit = clamp_num(cfg.get("NIGHT_LOSS_LIMIT", "6"), 0.5, 50, 6)
+            day = datetime.now().strftime("%Y-%m-%d")
+            st = load_state()
+            if st.get("night_key") != day:
+                st.update({"night_key": day, "night_start_balance": bal, "night_loss_alerted": False})
+                save_state(st)
+            start_bal = float(st.get("night_start_balance", bal))
+            one = clamp_num(cfg["KFA_MAX_PER_SESSION"], 0.1, 10, 1) + clamp_num(cfg["KFA_FEE_WORST"], 0, 20, 2.3)
+            if bal - one < start_bal - limit:  # bir oturumun en kötü maliyeti sınırı aşacaksa başlama
+                if not st.get("night_loss_alerted"):
+                    msg = (f"Gecelik zarar sınırı aşıldı: bakiye {start_bal:.2f} → {bal:.2f} FLOP (sınır {limit:g}). "
+                           f"Bu gece için deneme durduruldu.")
+                    add_log(msg, "WARN")
+                    send_windows_notification("FLOP: gece denemesi durdu", msg)
+                    send_telegram(f"⚠️ FLOP {msg}")
+                    st = load_state(); st["night_loss_alerted"] = True; save_state(st)
+                return
+            add_log(f"Gece modu harcama denemesi: {reason} (başlangıç {start_bal:.2f}, zarar sınırı {limit:g} FLOP).")
         if bal >= per + 0.1:
             res = run_flop_inference()
             if res.get("sessions", 0) > 0 and load_state().get("faucet_online") and INFERENCE_LOCK.acquire(blocking=False):
