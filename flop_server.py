@@ -976,10 +976,10 @@ def run_flop_inference(prompt: str = "") -> dict:
                 f"model {cfg['KFA_MODEL'] or 'varsayılan'}, çarpan sınırı {fee_lim:g}x, {turns} tur, max-tokens {max_tokens if turns == 1 else 'kfa (256)'}, "
                 f"prompt {'kullanıcı' if user_prompt else 'kfa ölçüm tablosu'}).")
         run_started = datetime.now(timezone.utc)
-        ok, out = _run_kfa_once("spend", extra, timeout=sessions * 30 * 60 + 600)
+        ok, out = _run_kfa_once("spend", extra, timeout=sessions * max(30, turns * 4) * 60 + 600)
         log_kfa_output("spend", out)
         if not ok and any(m in out for m in RUNTIME_INCOMPAT_MARKERS) and maybe_update_kfa_sdk():
-            ok, out = _run_kfa_once("spend", extra, timeout=sessions * 30 * 60 + 600)
+            ok, out = _run_kfa_once("spend", extra, timeout=sessions * max(30, turns * 4) * 60 + 600)
             log_kfa_output("spend", out)
         warn_low_compute(out, cfg.get("WALLET_ADDRESS", ""), run_started)
         m = re.search(r"Özet: (\d+) oturum tamam, (\d+) olmadı\. Harcanan: ([0-9.]+) FLOP", out)
