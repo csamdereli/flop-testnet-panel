@@ -1,6 +1,6 @@
 # flop-agent — Devir Notları
 
-Son güncelleme: 2026-12-23
+Son güncelleme: 2026-12-23 03:2x
 
 ## Ne
 FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoya (kriptolia) çalışma zamanı bağımlılığı YOK.
@@ -59,6 +59,8 @@ FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoy
 - 22.12 sabah: 04:56 ve 10:32 oturumları da iade edildi (ücret ~2,24 + ~1,57); bakiye 16,64. Dünden beri 6 denemede 1 kesinleşme. Model karşılaştırma (11:00): qwen3-8b en ucuz 4,00 FLOP; qwen3-32b-fp8 uygun miner yok; 14b (en ucuz ~1,01) en iyisi. Çarpan 100x.
 - 22.12 gece denemesi (kullanıcı onayı, Çarp 100, 2 oturum): 4 oturumdan 1 kesinleşti, ağ ücretleri ~6,45 FLOP; bakiye 17,40 → 10,45. Rezerv şimdi 10 (eldeki korunur, yalnız faucet FLOP'u harcanır). Faucet 04:53'te 10 FLOP verdi (bakiye 20,45). Sunucu 04:55'te yeni ücret korumasıyla yeniden başlatıldı; ilk tur bütçe 2,00, 2 oturum (en kötü durumda bakiye ~13,85). Faucet otomatik yalnız bakiye < Per+0,1 iken istenir → başarılı oturumdan sonra panel "Faucet" ile elle istemek gerekir.
 - (22.12: varsayılan prompt kaldırıldı, çok tur geldi) 19.12 kfa spend değişiklikleri (max-tokens 4096, varsayılan prompt, 2.5 rezerv, aggregateGn uyarısı) devrede (13:42); kesinleşmiş gerçek oturumda henüz doğrulanmadı (çarpan ~100x > 50x). Not: `--prompt` verilince kfa ölçüm tablosunu göndermez (prompt token azalır).
+- kfa claim EPERM (23.12 03:06): journal .tmp → .json rename Windows'ta kilitli dosyaya çarptı (panel okuması/antivirüs olabilir); tekrar ederse kfa yazmaya yeniden deneme eklenmeli.
+- kfa claim EPERM (23.12 03:06): journal .tmp → .json rename Windows'ta kilitli dosyaya çarptı (panel okuması/antivirüs olabilir); tekrar ederse kfa yazmaya yeniden deneme eklenmeli.
 - kfa testlerinde 1 eski hata: "spend: pays the best miner until the budget is used" (değişiklikten önce de başarısızdı).
 - Ağ ücret çarpanı ~100x (18.12): 50x sınırında kfa kanal açmıyor; bilinçli. Sınırı paneldeki "Çarp" değiştirir.
 - "FLOP Panel Ac" görevi gerçek reboot ile henüz test edilmedi.
@@ -71,6 +73,7 @@ FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoy
 - İlk iş: loga bak (`/api/status`), çarpan ve faucet durumunu kullanıcıya söyle; yukarıdaki kilitlenme kararını sor.
 
 ## Geçmiş
+- 23.12.2026 03:2x (gözetim): Bakiye 12,51, çarpan 100x, voucher 98 kesinleşmiş (~64,7 FLOP). Gece modu 01:41'de 1 oturum kesinleştirdi (0,42 FLOP, ücret ~0,94); motor faucet istedi, 84 deneme "kapasite dolu", 03:06'da kfa claim `EPERM rename kfa_state\journal-*.json.tmp` hatasıyla düştü → hibe yok. 03:16'da yeni gece spend sürüyor (kfa_busy), elle faucet istenmedi; periyodik deneme tekrar dener. Kriptolia güncel (aee70d7). FLOP duyurusu yok (X: sdk 0.18.0 zaten kurulu; issue 1884/1338 yalnız miner ilanları).
 - 23.12.2026 00:3x (gözetim): Bakiye 13,87, çarpan 100x, voucher 97 kesinleşmiş (~64,6 FLOP tahmini), son 24 saatte 1. Faucet istenmedi (04:53 hibesinden sonra kesinleşmiş oturum yok, kural reddeder; 22:00 periyodik deneme "kapasite dolu"). kfa çatalı kriptolia 0.1.26 (aee70d7) ile üç yollu birleştirildi, çakışma yok, yerel değişiklikler korundu; yeni `tasks.mjs` (çok turlu görevler), uzun oturumda ek miner kaynağı hayesfloptribe.com dizini (yalnız GET, adres/endpoint; zincirde doğrulanır). Testler 173/174 (eski hata). /api/restart → panel "yerel 0.1.26". FLOP duyurusu yok (runtime 1.14.58 zaten destekli).
 - 22.12.2026 21:5x: Kullanıcı 3 gün (25.12 akşamına kadar) tam kontrolü Claude'a verdi. Sunucuya: `check_upstream_kfa()` saatte bir `git ls-remote` ile kriptolia/flop-agent main'e bakar (GitHub API 429 veriyordu), KFA_COMMIT.txt'den farklıysa WARN + Windows bildirimi + state `upstream_new_sha/version`; `periodic_faucet_try()` 6 saatte bir faucet dener (retry 30 dk). "FLOP 3 gün gözetim" zamanlanmış görevi 3 saatte bir kontrol eder (birleştirme, faucet, X).
 - 22.12.2026 15:00: İlk 5 turlu elle deneme (14:43): 2 oturum da olmadı (biri hizmet vermedi; diğeri 1 tur 1,39M G_n işledi ama kapanış doğrulanamadı, miner 503). Ücret ~1,89, ~1,76 FLOP kanallarda kilitli (iade ücreti 1,39 > kanal tutarı olduğundan 0.1.24 iadeyi ücret düşene kadar bekletebilir). Bakiye 12,99. Kullanıcı rezervi 8 yaptı (15:0x): gece en çok 1 oturum (12,99−8=4,99 → 1×3,3).
