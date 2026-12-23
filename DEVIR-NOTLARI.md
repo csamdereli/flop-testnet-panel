@@ -1,6 +1,6 @@
 # flop-agent — Devir Notları
 
-Son güncelleme: 2026-12-23 15:2x
+Son güncelleme: 2026-12-23 18:2x
 
 ## Ne
 FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoya (kriptolia) çalışma zamanı bağımlılığı YOK.
@@ -74,6 +74,7 @@ FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoy
 - İlk iş: loga bak (`/api/status`), çarpan ve faucet durumunu kullanıcıya söyle; yukarıdaki kilitlenme kararını sor.
 
 ## Geçmiş
+- 23.12.2026 18:2x (gözetim): Bakiye 35,99, çarpan 100x, voucher 102 kesinleşmiş (~65,7 FLOP), son 24 saatte 5. 13:29 hibesinden sonra oturum yok → faucet istenmedi. Kriptolia güncel (aee70d7). Yeni FLOP duyurusu yok (X uyarısı aynı madenci ödülü haberi; issue 1884/1338 değişmedi; son sürümler 21.12). Log: yalnız 15:40 X okuma zaman aşımı.
 - 23.12.2026 15:2x (gözetim): Bakiye 35,99, çarpan 100x, voucher 102 kesinleşmiş (~65,7 FLOP), son 24 saatte 5. Faucet 13:29'da 10 FLOP verdi (kontrollü denemeden sonra); sonrasında oturum yok → faucet istenmedi. Kriptolia güncel (aee70d7). FLOP X 23.12: ilk madenci blok ödülleri dağıtıldı (madencilere, ajanları etkilemez); issue 1884/1338'de yalnız madenci ilanları.
 - 23.12.2026 13:1x: Kullanıcı (Telegram) 100x'te tek kontrollü deneme istedi. KFA_MAX_SESSIONS 1 → /api/inference → sonra 2'ye geri. Sonuç: kesinleşti ama miner yavaş (234 sn/tur), 12 tur yerine 1 tur; miner 1,00 + ücret 0,94; bakiye 27,93 → 25,99; voucher ≈0,027 (gece 5 tur ≈0,14). Gündüz 100x verimsiz → bekleme stratejisi. Sunucu 09:21'de yeniden başlamıştı, faucet 10:04 +10. Kesinleşme sonrası /api/faucet istendi. Telegram'a bildirildi.
 - 23.12.2026 12:2x (gözetim): Bakiye 27,93, çarpan 100x, voucher 101 kesinleşmiş (~65,3 FLOP), son 24 saatte 4. Faucet 10:04'te 10 FLOP verdi; sonrasında oturum yok (çarpan 100x > 50x, gündüz) → faucet istenmedi. Kriptolia güncel (aee70d7). FLOP duyurusu yok (son sürümler 21.12: sdk 0.18.0 kurulu, cli 0.13.0; issue 1338 son yorum 20.12 madenci dizini).
