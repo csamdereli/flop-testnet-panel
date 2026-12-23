@@ -1,6 +1,6 @@
 # flop-agent — Devir Notları
 
-Son güncelleme: 2026-12-23 09:2x
+Son güncelleme: 2026-12-23 12:2x
 
 ## Ne
 FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoya (kriptolia) çalışma zamanı bağımlılığı YOK.
@@ -74,6 +74,7 @@ FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoy
 - İlk iş: loga bak (`/api/status`), çarpan ve faucet durumunu kullanıcıya söyle; yukarıdaki kilitlenme kararını sor.
 
 ## Geçmiş
+- 23.12.2026 12:2x (gözetim): Bakiye 27,93, çarpan 100x, voucher 101 kesinleşmiş (~65,3 FLOP), son 24 saatte 4. Faucet 10:04'te 10 FLOP verdi; sonrasında oturum yok (çarpan 100x > 50x, gündüz) → faucet istenmedi. Kriptolia güncel (aee70d7). FLOP duyurusu yok (son sürümler 21.12: sdk 0.18.0 kurulu, cli 0.13.0; issue 1338 son yorum 20.12 madenci dizini).
 - 23.12.2026 09:2x (gözetim): Bakiye 17,93, çarpan 100x, voucher 101 kesinleşmiş (~65,3 FLOP), son 24 saatte 4. Bekleyen yeniden başlatma yapıldı (kfa boştu; KFA_TURNS=12 + yeni zaman aşımı artık devrede). 09:19'da periyodik claim 238 denemede "talep sırada" ile bitti; /api/faucet ile yeniden soruldu (arka planda sürüyor). Kriptolia güncel (aee70d7). FLOP duyurusu yok (issue 1884/1338 madenci ilanları; gh CLI yok, GitHub API ile okundu).
 - 23.12.2026 05:4x: Kullanıcı (Telegram) Kriptolia 0.1.26 tweetini istedi. 0.1.26 zaten bizde. Öneri 12 tur → `panel_ayarlar.json` KFA_TURNS=12 (yedek .bak-20261223); `run_flop_inference` zaman aşımı `sessions*max(30,turns*4)` dk'ya çıkarıldı. Sunucu YENİDEN BAŞLATILMADI (kfa_busy, faucet claim sürüyor) → sonraki gözetim kfa boşken `/api/restart` yapsın. Tweetteki `--max-per-session 2 --budget 8` uygulanmadı (kullanıcı onayı gerekir). Faucet 04:39'da 10 FLOP verdi; 05:18 2 oturum kesinleşti; bakiye 17,93, voucher 101. Kullanıcıya Telegram'la bildirildi. 05:5x: tweetteki 4 özellik (hızlı miner/dizin, 100 görev, tur yeniden gönderme, faucet makbuzu) kfa 0.1.26'da var ve panelde devrede; Telegram'la bildirildi.
 - 23.12.2026 03:2x (gözetim): Bakiye 12,51, çarpan 100x, voucher 98 kesinleşmiş (~64,7 FLOP). Gece modu 01:41'de 1 oturum kesinleştirdi (0,42 FLOP, ücret ~0,94); motor faucet istedi, 84 deneme "kapasite dolu", 03:06'da kfa claim `EPERM rename kfa_state\journal-*.json.tmp` hatasıyla düştü → hibe yok. 03:16'da yeni gece spend sürüyor (kfa_busy), elle faucet istenmedi; periyodik deneme tekrar dener. Kriptolia güncel (aee70d7). FLOP duyurusu yok (X: sdk 0.18.0 zaten kurulu; issue 1884/1338 yalnız miner ilanları).
