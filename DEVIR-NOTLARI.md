@@ -56,6 +56,8 @@ FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoy
 
 ## Açık işler
 - 3 GÜNLÜK GÖZETİM (22.12 22:00 → 25.12 22:00): zamanlanmış görev "flop-3gun-gozetim". Bitince görevi kapat.
+  - Kullanıcı (Telegram 23.12 06:08): FLOP ayar ve takip kararları Claude'da; çarpanın düşmesi bekleniyor, güncellemeler mutlaka yapılsın. Sınırlar aynı (gizli dosya, anahtar/parola yok, rezerv ≥8, Çarp ≤100). Çarpan ≤50x olunca motor gündüz de harcar (CHEAP_FEE_MULT=50). Önemli değişiklik → Telegram (`tg_onay.py mesaj --metin`).
+  - Bekleyen: zaman aşımı değişikliği için `/api/restart` (kfa boşken; 05:19 faucet claim ~09:20'ye kadar sürebilir).
 - 22.12 sabah: 04:56 ve 10:32 oturumları da iade edildi (ücret ~2,24 + ~1,57); bakiye 16,64. Dünden beri 6 denemede 1 kesinleşme. Model karşılaştırma (11:00): qwen3-8b en ucuz 4,00 FLOP; qwen3-32b-fp8 uygun miner yok; 14b (en ucuz ~1,01) en iyisi. Çarpan 100x.
 - 22.12 gece denemesi (kullanıcı onayı, Çarp 100, 2 oturum): 4 oturumdan 1 kesinleşti, ağ ücretleri ~6,45 FLOP; bakiye 17,40 → 10,45. Rezerv şimdi 10 (eldeki korunur, yalnız faucet FLOP'u harcanır). Faucet 04:53'te 10 FLOP verdi (bakiye 20,45). Sunucu 04:55'te yeni ücret korumasıyla yeniden başlatıldı; ilk tur bütçe 2,00, 2 oturum (en kötü durumda bakiye ~13,85). Faucet otomatik yalnız bakiye < Per+0,1 iken istenir → başarılı oturumdan sonra panel "Faucet" ile elle istemek gerekir.
 - (22.12: varsayılan prompt kaldırıldı, çok tur geldi) 19.12 kfa spend değişiklikleri (max-tokens 4096, varsayılan prompt, 2.5 rezerv, aggregateGn uyarısı) devrede (13:42); kesinleşmiş gerçek oturumda henüz doğrulanmadı (çarpan ~100x > 50x). Not: `--prompt` verilince kfa ölçüm tablosunu göndermez (prompt token azalır).
