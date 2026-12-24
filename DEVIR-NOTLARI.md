@@ -1,6 +1,6 @@
 # flop-agent — Devir Notları
 
-Son güncelleme: 2026-12-24 21:2x
+Son güncelleme: 2026-12-25 00:2x
 
 ## Ne
 FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoya (kriptolia) çalışma zamanı bağımlılığı YOK.
@@ -74,6 +74,7 @@ FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoy
 - İlk iş: loga bak (`/api/status`), çarpan ve faucet durumunu kullanıcıya söyle; yukarıdaki kilitlenme kararını sor.
 
 ## Geçmiş
+- 25.12.2026 00:2x (gözetim): Bakiye 30,24, çarpan 100x, voucher 103 kesinleşmiş (~66,0 FLOP), son 24 saatte 1. 18:21 faucet talebi 22:21de sırada bitti (hibe yok) → yeniden POST /api/faucet başlatıldı (kfa_busy). Kriptolia güncel (f5c3a12). FLOP duyurusu yok (sdk 0.19.0; 1884 yalnız miner ilanları, 1338 değişmedi). Log: WARN/ERROR yok.
 - 24.12.2026 21:2x (gözetim): Bakiye 30,24, çarpan 100x, voucher 103 kesinleşmiş (~66,0 FLOP), son 24 saatte 1. 18:2x faucet talebi sürüyor (kfa_busy) → yeniden istenmedi. Kriptolia güncel (f5c3a12). FLOP duyurusu yok (sdk 0.19.0; 1884 08:14ten beri, 1338 değişmedi; X broker/gateway gönderisi eski). NVIDIA özet zaman aşımı. Log: WARN/ERROR yok.
 - 24.12.2026 18:2x (gözetim): Bakiye 30,24, çarpan 100x, voucher 103 kesinleşmiş (~66,0 FLOP), son 24 saatte 1. 12:2x faucet talebi 16:21de sırada bitti (hibe yok) → 18:2x yeniden POST /api/faucet başlatıldı. Kriptolia güncel (f5c3a12). FLOP duyurusu yok (son sdk 0.19.0; 1884 miner ilanları, 1338 değişmedi). NVIDIA özet zaman aşımı (önemsiz). Log: WARN/ERROR yok. Not: gh CLI yok, GitHub API kullanıldı.
 - 24.12.2026 15:2x (gözetim): Bakiye 30,24, çarpan 100x, voucher 103 kesinleşmiş (~66,0 FLOP), son 24 saatte 1. 12:2x elle faucet talebi sürüyor (kfa_busy, ~16:2x e kadar) → yeniden istenmedi. Kriptolia güncel (f5c3a12). FLOP duyurusu yok (X: 23.12 broker/gateway ve miner top-up gönderileri eski; 1884 miner ilanları, 1338 değişmedi). Log: WARN/ERROR yok.
