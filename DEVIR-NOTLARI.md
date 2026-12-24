@@ -1,6 +1,6 @@
 # flop-agent — Devir Notları
 
-Son güncelleme: 2026-12-24 00:2x
+Son güncelleme: 2026-12-24 03:2x
 
 ## Ne
 FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoya (kriptolia) çalışma zamanı bağımlılığı YOK.
@@ -74,6 +74,7 @@ FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoy
 - İlk iş: loga bak (`/api/status`), çarpan ve faucet durumunu kullanıcıya söyle; yukarıdaki kilitlenme kararını sor.
 
 ## Geçmiş
+- 24.12.2026 03:2x (gözetim): Bakiye 30,24 (gece başı 35,99; zarar 5,75 < sınır 8), çarpan 100x, voucher 103 kesinleşmiş (~66,0 FLOP), son 24 saatte 4. Gece 4 deneme: 02:48'de 1 oturum kesinleşti (11 tur, voucher ≈0,317, miner 0,98 + ücret 1,89); diğerleri kanal doğrulanamadı / miner hizmet vermedi → ~0,88'lik kanallar iade bekliyor (iade ücreti 1,39 > tutar, gönderilmedi). Panel 02:48'den beri faucet istiyor (kfa_busy) → elle istenmedi. Kriptolia güncel (f5c3a12). Yeni FLOP duyurusu yok (son sdk 0.19.0; issue 1884/1338 değişmedi). gh CLI yok → GitHub API kullanıldı.
 - 24.12.2026 00:2x (gözetim): Bakiye 35,99, çarpan 100x, voucher 102 kesinleşmiş (~65,7 FLOP), son 24 saatte 5. 13:29 hibesinden sonra oturum yok → faucet istenmedi. Kriptolia güncel (f5c3a12). Yeni FLOP duyurusu yok (son sürüm sdk 0.19.0; issue 1884/1338 değişmedi). Log: yalnız 21:25 yeniden başlatma.
 - 23.12.2026 21:4x (gözetim): Bakiye 35,99, çarpan 100x, voucher 102 kesinleşmiş (~65,7 FLOP), son 24 saatte 5. 13:29 hibesinden sonra oturum yok → faucet istenmedi. kfa çatalı kriptolia 0.1.27 (f5c3a12: `--parallel` yan yana oturumlar, miner seçimi bitmiş işe göre) ile üç yollu birleştirildi; fark temiz (yeni URL/exec yok), çakışma yok, yerel değişiklikler korundu, sdk ^0.18.0 kaldı. Testler 216/217 (eski hata). flop_server seçenekleri uyumlu, py_compile OK; /api/restart → "yerel 0.1.27". FLOP: sdk 0.19.0 (23.12 17:21) çıktı, KIRICI (pinned session key Uint8Array) + Qwen4-35B NVFP4; runtime uyumsuzluğu yok → kurulmadı (panel uyumsuzlukta kendisi kurar, kfa 0.19 ile test edilmeli). Issue 1884/1338 değişmedi.
 - 23.12.2026 19:3x: Kullanıcı (Telegram, Merkez üzerinden) gece 100x'te kontrollü deneme istedi. Gece modu zaten 01-06 arası çarpandan bağımsız harcıyor (Çarp 100, rezerv 8, 2 oturum, 12 tur). Eklendi: gecelik zarar sınırı NIGHT_LOSS_LIMIT=8 (günün ilk gece denemesindeki bakiyeden; bir oturumun en kötü maliyeti sınırı aşacaksa başlamaz), aşılınca WARN + Windows + Telegram (`send_telegram` → tg_onay.py mesaj). Sabah 06:40 Telegram raporu bu oturumdan.
