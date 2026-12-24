@@ -1,6 +1,6 @@
 # flop-agent — Devir Notları
 
-Son güncelleme: 2026-12-24 15:2x
+Son güncelleme: 2026-12-24 18:2x
 
 ## Ne
 FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoya (kriptolia) çalışma zamanı bağımlılığı YOK.
@@ -74,6 +74,7 @@ FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoy
 - İlk iş: loga bak (`/api/status`), çarpan ve faucet durumunu kullanıcıya söyle; yukarıdaki kilitlenme kararını sor.
 
 ## Geçmiş
+- 24.12.2026 18:2x (gözetim): Bakiye 30,24, çarpan 100x, voucher 103 kesinleşmiş (~66,0 FLOP), son 24 saatte 1. 12:2x faucet talebi 16:21de sırada bitti (hibe yok) → 18:2x yeniden POST /api/faucet başlatıldı. Kriptolia güncel (f5c3a12). FLOP duyurusu yok (son sdk 0.19.0; 1884 miner ilanları, 1338 değişmedi). NVIDIA özet zaman aşımı (önemsiz). Log: WARN/ERROR yok. Not: gh CLI yok, GitHub API kullanıldı.
 - 24.12.2026 15:2x (gözetim): Bakiye 30,24, çarpan 100x, voucher 103 kesinleşmiş (~66,0 FLOP), son 24 saatte 1. 12:2x elle faucet talebi sürüyor (kfa_busy, ~16:2x e kadar) → yeniden istenmedi. Kriptolia güncel (f5c3a12). FLOP duyurusu yok (X: 23.12 broker/gateway ve miner top-up gönderileri eski; 1884 miner ilanları, 1338 değişmedi). Log: WARN/ERROR yok.
 - 24.12.2026 12:2x (gözetim): Bakiye 30,24, çarpan 100x, voucher 103 kesinleşmiş (~66,0 FLOP), son 24 saatte 2. 02:48 kesinleşmesinden sonra hibe yok (06:49/09:25 talepleri sırada kaldı, faucet geçici durdurma) → 12:2x elle POST /api/faucet başlatıldı (kfa claim sürüyor, 240 dk). Kriptolia güncel (f5c3a12). FLOP duyurusu yok (son sdk 0.19.0; 1884 yalnız miner ilanları, 1338 değişmedi). Log: WARN/ERROR yok.
 - 24.12.2026 09:2x (gözetim): Bakiye 30,24, çarpan 100x, voucher 103 kesinleşmiş (~66,0 FLOP), son 24 saatte 2. 06:49 faucet talebi sırada kaldı (239 deneme, hibe yok); 08:56 periyodik deneme sürüyor (kfa_busy) → elle istenmedi. Kriptolia güncel (f5c3a12). FLOP duyurusu yok (son sdk 0.19.0; 1884 yalnız miner ilanları, 1338 değişmedi). Log: WARN/ERROR yok.
