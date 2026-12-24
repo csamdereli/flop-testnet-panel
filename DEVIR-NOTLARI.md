@@ -1,6 +1,6 @@
 # flop-agent — Devir Notları
 
-Son güncelleme: 2026-12-24 06:2x
+Son güncelleme: 2026-12-24 09:2x
 
 ## Ne
 FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoya (kriptolia) çalışma zamanı bağımlılığı YOK.
@@ -74,6 +74,7 @@ FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoy
 - İlk iş: loga bak (`/api/status`), çarpan ve faucet durumunu kullanıcıya söyle; yukarıdaki kilitlenme kararını sor.
 
 ## Geçmiş
+- 24.12.2026 09:2x (gözetim): Bakiye 30,24, çarpan 100x, voucher 103 kesinleşmiş (~66,0 FLOP), son 24 saatte 2. 06:49 faucet talebi sırada kaldı (239 deneme, hibe yok); 08:56 periyodik deneme sürüyor (kfa_busy) → elle istenmedi. Kriptolia güncel (f5c3a12). FLOP duyurusu yok (son sdk 0.19.0; 1884 yalnız miner ilanları, 1338 değişmedi). Log: WARN/ERROR yok.
 - 24.12.2026 06:4x: Gece 100x denemesi: 5 oturum, 1 kesinleşti (voucher ~0.32), bakiye 35.99→30.24; 02:48 faucet isteği kuyrukta (kfa busy). Sabah raporu Telegram'a gönderildi.
 - 24.12.2026 06:2x (gözetim): Bakiye 30,24, çarpan 100x, voucher 103 kesinleşmiş (~66,0 FLOP), son 24 saatte 2. 02:48 kesinleşmesinden sonra panel faucet istiyor (kfa_busy, ~06:48e kadar) → elle istenmedi. Kriptolia güncel (f5c3a12). FLOP duyurusu yok (son sdk 0.19.0; issue 1884 yalnız miner ilanları, 1338 değişmedi). Log: WARN/ERROR yok.
 - 24.12.2026 03:2x (gözetim): Bakiye 30,24 (gece başı 35,99; zarar 5,75 < sınır 8), çarpan 100x, voucher 103 kesinleşmiş (~66,0 FLOP), son 24 saatte 4. Gece 4 deneme: 02:48'de 1 oturum kesinleşti (11 tur, voucher ≈0,317, miner 0,98 + ücret 1,89); diğerleri kanal doğrulanamadı / miner hizmet vermedi → ~0,88'lik kanallar iade bekliyor (iade ücreti 1,39 > tutar, gönderilmedi). Panel 02:48'den beri faucet istiyor (kfa_busy) → elle istenmedi. Kriptolia güncel (f5c3a12). Yeni FLOP duyurusu yok (son sdk 0.19.0; issue 1884/1338 değişmedi). gh CLI yok → GitHub API kullanıldı.
