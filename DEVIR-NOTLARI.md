@@ -1,6 +1,6 @@
 # flop-agent — Devir Notları
 
-Son güncelleme: 2026-12-25 15:2x
+Son güncelleme: 2026-12-25 18:3x
 
 ## Ne
 FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoya (kriptolia) çalışma zamanı bağımlılığı YOK.
@@ -74,6 +74,7 @@ FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoy
 - İlk iş: loga bak (`/api/status`), çarpan ve faucet durumunu kullanıcıya söyle; yukarıdaki kilitlenme kararını sor.
 
 ## Geçmiş
+- 2026-12-25 18:3x: Gözetim. Bakiye 36.41, çarpan 100x. Voucher 105 settled (~66.6, 24 saatte 2). kfa çatalı kriptolia 0.1.28 (fab7ab8) ile üç yollu birleştirildi, çakışma yok, yerel değişiklikler korundu (fark temiz: yeni URL/exec yok). Yeni: kanal açmaya 0,1 FLOP bahşiş (--tip, vars.), bloğa girmeyen açılış doğru raporlanır, faucet HTTP 502 ile takılı talebi 30 dk sonra bırakıp yeniden imzalar (claim --new). Testler 247/248 (eski hata). /api/restart YAPILAMADI (kfa_busy, 15:2x faucet claim sürüyor) → sonraki kontrol kfa boşken restart etsin. Faucet istenmedi (claim sürüyor). Yeni FLOP duyurusu yok; X/1884/1338 değişmedi. Son 3 saatte WARN/ERROR yok.
 - 2026-12-25 15:2x: Gözetim. Bakiye 36.41, çarpan 100x (15:07). Voucher 105 settled (~66.6, 24 saatte 2). kfa_busy false, son hibe 02:43 + 04:13 oturumu → POST /api/faucet başlatıldı. kfa güncel (f5c3a12). Yeni FLOP duyurusu yok (cli v0.14.0 eski; 1338 değişmedi). Son 3 saatte WARN/ERROR yok.
 - 2026-12-25 12:2x: Gözetim. Bakiye 36.41, çarpan 90.7x. Voucher 105 settled (~66.6, 24 saatte 2). 09:2x faucet claim hâlâ sürüyor (kfa_busy) → yeni istek yok. kfa güncel (f5c3a12). Duyuru: cli v0.14.0 (25.12 06:49, `flop model onboard --qwen4-testnet-chat`, miner tarafı; kfa/SDK etkisi yok). 1884/1338 değişmedi. Son 3 saatte WARN/ERROR yok.
 - 2026-12-25 09:2x: Gözetim. Bakiye 36.41, çarpan 90.7x. Voucher 105 settled (~66.6, 24 saatte 2). 07:22 faucet claim EPERM (journal rename) ile bitti → POST /api/faucet yeniden başlatıldı (04:13 oturumu hak veriyor). kfa güncel (f5c3a12). Yeni FLOP duyurusu yok (X: sdk 0.19.0, eski). gh CLI yok → API ile okundu.
