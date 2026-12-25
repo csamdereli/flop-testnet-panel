@@ -1,6 +1,6 @@
 # flop-agent — Devir Notları
 
-Son güncelleme: 2026-12-25 06:2x
+Son güncelleme: 2026-12-25 09:2x
 
 ## Ne
 FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoya (kriptolia) çalışma zamanı bağımlılığı YOK.
@@ -74,6 +74,7 @@ FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoy
 - İlk iş: loga bak (`/api/status`), çarpan ve faucet durumunu kullanıcıya söyle; yukarıdaki kilitlenme kararını sor.
 
 ## Geçmiş
+- 2026-12-25 09:2x: Gözetim. Bakiye 36.41, çarpan 90.7x. Voucher 105 settled (~66.6, 24 saatte 2). 07:22 faucet claim EPERM (journal rename) ile bitti → POST /api/faucet yeniden başlatıldı (04:13 oturumu hak veriyor). kfa güncel (f5c3a12). Yeni FLOP duyurusu yok (X: sdk 0.19.0, eski). gh CLI yok → API ile okundu.
 - 2026-12-25 03:2x: Gözetim. Bakiye 38.35, çarpan 100x. 01:40 gece oturumu kesinleşti (voucher ≈0.29, toplam 104 settled, ~66.3), 02:43 faucet 10 FLOP verdi. Sonraki gece denemeleri 0 oturum. kfa güncel (f5c3a12), yeni FLOP duyurusu yok.
 - 2026-12-25 06:2x: Gözetim. Bakiye 36.41, çarpan 100x. 04:13 gece oturumu kesinleşti (toplam 105 settled, voucher ≈66.6). Faucet istenmedi (kfa meşgul, son hibe 02:43). kfa güncel (f5c3a12). SDK v0.19.0 çıktı (23.12, kırıcı: pinned session key) — biz 0.18.0, uyumsuzluk yok, elle yükseltilmedi.
 - 25.12.2026 00:2x (gözetim): Bakiye 30,24, çarpan 100x, voucher 103 kesinleşmiş (~66,0 FLOP), son 24 saatte 1. 18:21 faucet talebi 22:21de sırada bitti (hibe yok) → yeniden POST /api/faucet başlatıldı (kfa_busy). Kriptolia güncel (f5c3a12). FLOP duyurusu yok (sdk 0.19.0; 1884 yalnız miner ilanları, 1338 değişmedi). Log: WARN/ERROR yok.
