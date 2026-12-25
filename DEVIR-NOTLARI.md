@@ -1,6 +1,6 @@
 # flop-agent — Devir Notları
 
-Son güncelleme: 2026-12-25 03:2x
+Son güncelleme: 2026-12-25 06:2x
 
 ## Ne
 FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoya (kriptolia) çalışma zamanı bağımlılığı YOK.
@@ -75,6 +75,7 @@ FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoy
 
 ## Geçmiş
 - 2026-12-25 03:2x: Gözetim. Bakiye 38.35, çarpan 100x. 01:40 gece oturumu kesinleşti (voucher ≈0.29, toplam 104 settled, ~66.3), 02:43 faucet 10 FLOP verdi. Sonraki gece denemeleri 0 oturum. kfa güncel (f5c3a12), yeni FLOP duyurusu yok.
+- 2026-12-25 06:2x: Gözetim. Bakiye 36.41, çarpan 100x. 04:13 gece oturumu kesinleşti (toplam 105 settled, voucher ≈66.6). Faucet istenmedi (kfa meşgul, son hibe 02:43). kfa güncel (f5c3a12). SDK v0.19.0 çıktı (23.12, kırıcı: pinned session key) — biz 0.18.0, uyumsuzluk yok, elle yükseltilmedi.
 - 25.12.2026 00:2x (gözetim): Bakiye 30,24, çarpan 100x, voucher 103 kesinleşmiş (~66,0 FLOP), son 24 saatte 1. 18:21 faucet talebi 22:21de sırada bitti (hibe yok) → yeniden POST /api/faucet başlatıldı (kfa_busy). Kriptolia güncel (f5c3a12). FLOP duyurusu yok (sdk 0.19.0; 1884 yalnız miner ilanları, 1338 değişmedi). Log: WARN/ERROR yok.
 - 24.12.2026 21:2x (gözetim): Bakiye 30,24, çarpan 100x, voucher 103 kesinleşmiş (~66,0 FLOP), son 24 saatte 1. 18:2x faucet talebi sürüyor (kfa_busy) → yeniden istenmedi. Kriptolia güncel (f5c3a12). FLOP duyurusu yok (sdk 0.19.0; 1884 08:14ten beri, 1338 değişmedi; X broker/gateway gönderisi eski). NVIDIA özet zaman aşımı. Log: WARN/ERROR yok.
 - 24.12.2026 18:2x (gözetim): Bakiye 30,24, çarpan 100x, voucher 103 kesinleşmiş (~66,0 FLOP), son 24 saatte 1. 12:2x faucet talebi 16:21de sırada bitti (hibe yok) → 18:2x yeniden POST /api/faucet başlatıldı. Kriptolia güncel (f5c3a12). FLOP duyurusu yok (son sdk 0.19.0; 1884 miner ilanları, 1338 değişmedi). NVIDIA özet zaman aşımı (önemsiz). Log: WARN/ERROR yok. Not: gh CLI yok, GitHub API kullanıldı.
