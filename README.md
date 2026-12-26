@@ -44,6 +44,14 @@ Panelin "Kalan Bakiye" kartında zincirin anlık ücret çarpanı görünür (`k
 
 Panel cüzdanın zincirdeki voucher toplamını testnet.flopscan.io hesap API'sinden (`/api/accounts/<cüzdan>/vouchers`, `streams[].totalUnits / 1e18`) en çok 15 dakikada bir okur ve "Toplam Voucher (Zincir)" kartında gösterir; altındaki "Tahmini" satırı panelin kendi kaba hesabıdır.
 
+## X takibi
+
+Panel 30 dakikada bir `X_TARGET_USERNAME` (@flop_labs) ve `X_EXTRA_USERNAMES` (varsayılan KriptoliaTR, virgülle çoğaltılır) hesaplarını aynı gizli Chrome oturumunda okur. Ek hesaplarda son 24 saatin yeni gönderisi WARN log, Windows bildirimi ve Telegram mesajı olarak düşer.
+
+## Paralel oturum (kfa 0.1.28)
+
+`KFA_MAX_SESSIONS` turdaki oturum sayısı, `KFA_PARALLEL` aynı anda kaç tanesinin çalışacağıdır (`--parallel`, yalnız çok turda). Gece zarar sınırı, kalan paya göre turdaki oturum sayısını kısar (oturum başı en kötü `KFA_MAX_PER_SESSION + KFA_FEE_WORST`). Elle harcamada `POST /api/inference {"sessions": N}` ile üst sınır verilebilir.
+
 ## Gece modu
 
 `panel_ayarlar.json`: `NIGHT_SPEND_ENABLED=1` ve `AUTO_SPEND_ENABLED=0` iken motor yalnız `NIGHT_SPEND_HOURS` (varsayılan `1-6`) saatlerinde ya da çarpan `CHEAP_FEE_MULT` (varsayılan 20x) altına inince harcar. Kesinleşmiş oturumdan sonra faucet kendiliğinden istenir. Rezerv ve ücret koruması aynen geçerlidir.

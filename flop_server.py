@@ -55,6 +55,8 @@ CRITICAL_KEYWORDS = (
     "faucet", "scored", "voucher", "mainnet", "snapshot",
     "update", "release", "claim", "urgent", "important", "airdrop", "open", "live"
 )
+# Kriptolia gibi Türkçe hesaplar için ek anahtar kelimeler
+CRITICAL_KEYWORDS_TR = ("yayında", "güncelle", "sürüm", "bahşiş", "hibe", "ücret", "çarpan", "önemli")
 
 
 # ---------------------------------------------------------------------------
@@ -92,7 +94,7 @@ SETTINGS_PATH = BASE_DIR / "panel_ayarlar.json"   # panelden değişen, gizli ol
 MODEL_TIERS = {"8b": "qwen/qwen3-8b", "16b": "qwen/qwen3-14b", "32b": "qwen/qwen3-32b-fp8"}
 PANEL_KEYS = ("KFA_MODEL_TIER", "KFA_MODEL", "KFA_PER_SESSION", "KFA_MAX_PER_SESSION", "KFA_MAX_SESSIONS",
               "FEE_MULTIPLIER_LIMIT", "AUTO_SPEND_ENABLED", "NIGHT_SPEND_ENABLED", "NIGHT_SPEND_HOURS", "CHEAP_FEE_MULT", "NIGHT_LOSS_LIMIT", "KFA_CLAIM_RETRY_MIN", "KFA_MAX_TOKENS", "KFA_TURNS",
-              "KFA_REFUND_RESERVE", "KFA_FEE_WORST")
+              "KFA_REFUND_RESERVE", "KFA_FEE_WORST", "KFA_PARALLEL", "X_EXTRA_USERNAMES")
 
 
 def load_panel_settings() -> dict[str, str]:
@@ -142,6 +144,8 @@ def get_cfg() -> dict[str, str]:
         "NVIDIA_MODEL": pick("NVIDIA_MODEL", default="nvidia/nemotron-3.5-lightning-30b-a3b"),
         "X_BEARER_TOKEN": pick("X_BEARER_TOKEN", "TWITTER_BEARER_TOKEN", "X_API_BEARER_TOKEN"),
         "X_TARGET_USERNAME": pick("X_TARGET_USERNAME", default="flop_labs").lstrip("@"),
+        "X_EXTRA_USERNAMES": pick("X_EXTRA_USERNAMES", default="KriptoliaTR"),
+        "KFA_PARALLEL": pick("KFA_PARALLEL", default="1"),
         "PORT": pick("PANEL_PORT", "PORT", default="8787"),
     }
 
@@ -458,7 +462,9 @@ def launch_x_chrome_login() -> dict:
     return {"ok": True, "message": "Chrome açılıyor. X hesabınıza giriş yapıp pencereyi kapatın."}
 
 
-def fetch_x_via_chrome(username: str = "flop_labs") -> list[dict]:
+def fetch_x_via_chrome(usernames="flop_labs") -> list[dict]:
+    if isinstance(usernames, str):
+        usernames = [usernames]
     if not CHROME_PROFILE_DIR.exists():
         return []
     try:
@@ -477,13 +483,16 @@ def fetch_x_via_chrome(username: str = "flop_labs") -> list[dict]:
                 viewport={"width": 1280, "height": 900},
             )
             page = ctx.pages[0] if ctx.pages else ctx.new_page()
-            page.goto(f"https://x.com/{username}", wait_until="domcontentloaded", timeout=30000)
-            try:
-                page.wait_for_selector('article[data-testid="tweet"]', timeout=15000)
-            except Exception:
-                pass
-            time.sleep(2)
-            raw_items = page.evaluate("""() => {
+            per_user = []
+            for username in usernames:
+              try:
+                page.goto(f"https://x.com/{username}", wait_until="domcontentloaded", timeout=30000)
+                try:
+                    page.wait_for_selector('article[data-testid="tweet"]', timeout=15000)
+                except Exception:
+                    pass
+                time.sleep(2)
+                raw_items = page.evaluate("""() => {
                 const arts = Array.from(document.querySelectorAll('article[data-testid="tweet"]')).slice(0, 8);
                 return arts.map(a => {
                     const textEl = a.querySelector('[data-testid="tweetText"]');
@@ -496,17 +505,23 @@ def fetch_x_via_chrome(username: str = "flop_labs") -> list[dict]:
                     };
                 }).filter(x => x.text);
             }""")
+                per_user.append((username, raw_items or []))
+              except Exception as exc:
+                add_log(f"X @{username} okunamadı: {str(exc)[:120]}", "WARN")
             ctx.close()
-        for idx, item in enumerate(raw_items or []):
-            text = item.get("text", "")
-            low = text.lower()
-            tweets.append({
-                "id": f"chrome-{idx}-{item.get('created_at','')}",
-                "created_at": item.get("created_at", "")[:16],
-                "text": f"[@{username}] " + text,
-                "url": item.get("url") or f"https://x.com/{username}",
-                "important": any(k in low for k in CRITICAL_KEYWORDS),
-            })
+        for username, raw_items in per_user:
+            keys = CRITICAL_KEYWORDS + (CRITICAL_KEYWORDS_TR if username.lower() != "flop_labs" else ())
+            for item in raw_items:
+                text = item.get("text", "")
+                low = text.lower()
+                tweets.append({
+                    "id": f"chrome-{username}-{item.get('created_at','')}",
+                    "user": username,
+                    "created_at": item.get("created_at", "")[:16],
+                    "text": f"[@{username}] " + text,
+                    "url": item.get("url") or f"https://x.com/{username}",
+                    "important": any(k in low for k in keys),
+                })
     finally:
         CHROME_LOCK.release()
     return tweets
@@ -537,12 +552,15 @@ def fetch_free_official_updates() -> list[dict]:
 
 def fetch_x_tweets(summarize: bool = True) -> dict:
     cfg = get_cfg()
-    username = cfg["X_TARGET_USERNAME"]
+    users = [cfg["X_TARGET_USERNAME"]] + [u.strip().lstrip("@") for u in str(cfg.get("X_EXTRA_USERNAMES", "")).split(",") if u.strip()]
+    users = list(dict.fromkeys(u for u in users if u))
+    username = ", @".join(users)
     formatted: list[dict] = []
 
     try:
-        chrome_tweets = fetch_x_via_chrome(username)
+        chrome_tweets = fetch_x_via_chrome(users)
         if chrome_tweets:
+            chrome_tweets.sort(key=lambda t: t.get("created_at", ""), reverse=True)
             formatted.extend(chrome_tweets)
             add_log(f"Gizli Chrome ile @{username} üzerinden {len(chrome_tweets)} gönderi okundu.")
     except Exception as exc:
@@ -553,7 +571,7 @@ def fetch_x_tweets(summarize: bool = True) -> dict:
     summary = ""
     if summarize and formatted:
         if cfg["NVIDIA_API_KEY"]:
-            joined = "\n".join(f"- [{t['created_at'][:16]}] {t['text']}" for t in formatted[:6])
+            joined = "\n".join(f"- [{t['created_at'][:16]}] {t['text']}" for t in formatted[:10])
             try:
                 summary = nvidia_chat(
                     f"Aşağıdaki @{username} ve GitHub gelişmelerini FLOP Testnet airdrop/faucet/voucher/güncelleme "
@@ -568,6 +586,17 @@ def fetch_x_tweets(summarize: bool = True) -> dict:
 
     st = load_state()
     prev_ids = {t.get("id") for t in st.get("x_tweets", [])}
+    seen = set(st.get("x_seen_ids", []))
+    first_run = not seen
+    for t in formatted:
+        tid = t.get("id", "")
+        if t.get("user") and t["user"].lower() != "flop_labs" and tid not in seen and not first_run and t.get("created_at", "") >= datetime.fromtimestamp(time.time() - 86400, timezone.utc).strftime("%Y-%m-%dT%H:%M"):
+            msg = f"Yeni @{t['user']} gönderisi: {t['text'][len(t['user']) + 4:][:300]} {t.get('url', '')}"
+            send_windows_notification(f"Yeni @{t['user']} gönderisi", msg[:160])
+            send_telegram("📣 " + msg)
+            add_log(msg[:220], "WARN")
+        seen.add(tid)
+    st["x_seen_ids"] = list(seen)[-300:]
     alert_text = ""
     for t in formatted:
         if t.get("important"):
@@ -944,7 +973,7 @@ def maybe_update_kfa_sdk() -> bool:
     return True
 
 
-def run_flop_inference(prompt: str = "") -> dict:
+def run_flop_inference(prompt: str = "", max_sessions: int | None = None) -> dict:
     if not INFERENCE_LOCK.acquire(blocking=False):
         raise RuntimeError("Zaten devam eden bir kfa işlemi var.")
     try:
@@ -962,6 +991,8 @@ def run_flop_inference(prompt: str = "") -> dict:
         # gider. Rezervin altına inmemek için her oturuma en kötü durum maliyeti (max_per + ücret) ayrılır.
         fee_worst = clamp_num(cfg["KFA_FEE_WORST"], 0, 20, 2.3)
         sessions = min(int(cfg["KFA_MAX_SESSIONS"]), int(avail // max(max_per + fee_worst, 0.01)))
+        if max_sessions is not None:
+            sessions = min(sessions, int(max_sessions))
         if sessions < 1:
             msg = (f"Bakiye yetersiz: {bal_flop:.4f} FLOP. {reserve:g} FLOP rezerv + bir oturumun en kötü maliyeti "
                    f"({max_per:g} ödeme + {fee_worst:g} ağ ücreti) = {reserve + max_per + fee_worst:.2f} FLOP gerekir; harcama başlatılmadı.")
@@ -980,9 +1011,14 @@ def run_flop_inference(prompt: str = "") -> dict:
         extra += ["--max-fee-multiplier", f"{fee_lim:g}"]
         # Çok turlu oturum (kfa 0.1.24): aynı kanalda ~33k tokenlık tablo üstünden art arda sorular → G_n (voucher) katlanır.
         turns = int(clamp_num(cfg["KFA_TURNS"], 1, 20, 5))
+        parallel = 1
         if turns > 1:
             # Çok turda kfa kısa yanıt (256) kullanır: G_n tablodan gelir, uzun yanıt turu 2,5 dk sınırına iter.
             extra += ["--turns", str(turns)]
+            # kfa 0.1.28 --parallel: çok turlu oturumlar yan yana (yalnız turns ≥ 2).
+            parallel = max(1, min(int(clamp_num(cfg.get("KFA_PARALLEL", "1"), 1, 6, 1)), sessions))
+            if parallel > 1:
+                extra += ["--parallel", str(parallel)]
         else:
             extra += ["--max-tokens", str(max_tokens)]
         # Prompt yalnız kullanıcı verirse gider: --prompt kfa'nın ölçüm tablosunu kapatır, G_n ve voucher düşer.
@@ -990,7 +1026,7 @@ def run_flop_inference(prompt: str = "") -> dict:
         if user_prompt:
             extra += ["--prompt", user_prompt[:PROMPT_MAX_CHARS]]
         add_log(f"kfa spend başladı: bütçe {budget:.2f} FLOP (rezerv {reserve:g}), en çok {sessions} oturum (oturum başı {per}–{max_per} FLOP, "
-                f"model {cfg['KFA_MODEL'] or 'varsayılan'}, çarpan sınırı {fee_lim:g}x, {turns} tur, max-tokens {max_tokens if turns == 1 else 'kfa (256)'}, "
+                f"model {cfg['KFA_MODEL'] or 'varsayılan'}, çarpan sınırı {fee_lim:g}x, {turns} tur, aynı anda {parallel}, max-tokens {max_tokens if turns == 1 else 'kfa (256)'}, "
                 f"prompt {'kullanıcı' if user_prompt else 'kfa ölçüm tablosu'}).")
         run_started = datetime.now(timezone.utc)
         ok, out = _run_kfa_once("spend", extra, timeout=sessions * max(30, turns * 4) * 60 + 600)
@@ -1171,9 +1207,13 @@ def kfa_job() -> None:
                     send_telegram(f"⚠️ FLOP {msg}")
                     st = load_state(); st["night_loss_alerted"] = True; save_state(st)
                 return
-            add_log(f"Gece modu harcama denemesi: {reason} (başlangıç {start_bal:.2f}, zarar sınırı {limit:g} FLOP).")
+            cap_sessions = max(1, int((bal - (start_bal - limit)) // one))
+            add_log(f"Gece modu harcama denemesi: {reason} (başlangıç {start_bal:.2f}, zarar sınırı {limit:g} FLOP, "
+                    f"bu turda en çok {cap_sessions} oturum).")
+        else:
+            cap_sessions = None
         if bal >= per + 0.1:
-            res = run_flop_inference()
+            res = run_flop_inference(max_sessions=cap_sessions)
             if res.get("sessions", 0) > 0 and load_state().get("faucet_online") and INFERENCE_LOCK.acquire(blocking=False):
                 try:
                     add_log("Kesinleşmiş oturum var; faucet isteniyor.")
@@ -2023,9 +2063,13 @@ class FlopHandler(BaseHTTPRequestHandler):
                 if INFERENCE_LOCK.locked():
                     raise RuntimeError("Zaten devam eden bir kfa işlemi var.")
                 prompt = str(body.get("prompt", "")).strip()
+                try:
+                    want = int(body.get("sessions")) if body.get("sessions") not in (None, "") else None
+                except (TypeError, ValueError):
+                    want = None
                 def _spend():
                     try:
-                        run_flop_inference(prompt)
+                        run_flop_inference(prompt, max_sessions=want)
                     except Exception as exc:
                         add_log(f"Harcama başlatılamadı: {exc}", "WARN")
                 threading.Thread(target=_spend, daemon=True).start()
