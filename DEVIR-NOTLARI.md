@@ -74,6 +74,7 @@ FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoy
 - İlk iş: loga bak (`/api/status`), çarpan ve faucet durumunu kullanıcıya söyle; yukarıdaki kilitlenme kararını sor.
 
 ## Geçmiş
+- 26.12.2026 14:1x: Yeni kodla yeniden başlatıldı. Gündüz denemesi (2 oturum, parallel 2): 0 tamam 1 olmadı; kanal açıldı ama onay geç geldi, 0,98 FLOP kanalda kilitli (~14:5x sonrası iade edilebilir, gece spend'i kendisi iade eder). Ücret ~1,04, bakiye 38,40→36,38.
 - 26.12.2026 15:xx: Kullanıcı: NIGHT_LOSS_LIMIT 27.12 gecesi DENEME olarak 14 (gece 4 oturum, aynı anda 2). Sabah sonuç iyiyse (kesinleşen ≥ başarısız, net kayıp < 8) kalıcı; kötüyse 8'e geri al ve kullanıcıya bildir.
 - 26.12.2026 15:xx: X okuyucu @KriptoliaTR'yi de okuyor (yeni gönderi → WARN + Windows + Telegram). panel_ayarlar: KFA_MAX_SESSIONS=4, KFA_PARALLEL=2 (kfa --parallel), KFA_FEE_WORST=2.4 (0,1 bahşiş dahil). Gece zarar sınırı turdaki oturum sayısını kalan paya göre kısar (8 FLOP sınırla ilk turda en çok 2). /api/inference {"sessions":N}. Faucet talebi bitince yeniden başlatma + 2 oturumluk gündüz denemesi arka planda bekliyor.
 - 26.12.2026 13:5x: Panele zincir voucher kartı eklendi (flopscan API, 15 dk; ilk okuma 156,32 FLOP / 112 mint). Sürüm rozeti artık kfa sürümünü gösterir (sonraki yeniden başlatmada). Gözetim görevi süresiz yapıldı ("FLOP gözetim (süresiz)"). Bakiye 38,40, çarpan 100x, kfa 0.1.28 güncel; 02:52 kesinleşmesi için faucet elle istendi.
