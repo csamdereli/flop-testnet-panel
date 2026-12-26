@@ -1079,6 +1079,35 @@ def refresh_fee_multiplier(force: bool = False) -> None:
     save_state(st)
 
 
+VOUCHER_CHAIN_INTERVAL_SEC = 900
+
+
+def refresh_chain_vouchers(force: bool = False) -> None:
+    """Flopscan'den cüzdanın zincirdeki toplam voucher'ını (totalUnits) en çok 15 dakikada bir okur."""
+    st = load_state()
+    now = int(time.time())
+    if not force and now - int(st.get("voucher_chain_ts", 0)) < VOUCHER_CHAIN_INTERVAL_SEC:
+        return
+    addr = str(get_cfg().get("WALLET_ADDRESS", "")).strip()
+    if not addr:
+        return
+    try:
+        r = requests.get(f"https://testnet.flopscan.io/api/accounts/{addr}/vouchers", params={"limit": 1}, timeout=30)
+        r.raise_for_status()
+        streams = r.json().get("streams") or []
+        units = sum(int(x.get("totalUnits", "0")) for x in streams)
+        mints = sum(int(x.get("mints", 0)) for x in streams)
+        st = load_state()
+        st["voucher_chain_flop"] = round(units / 1e18, 4)
+        st["voucher_chain_mints"] = mints
+        st["voucher_chain_ts"] = now
+    except Exception as exc:
+        st = load_state()
+        st["voucher_chain_ts"] = now - VOUCHER_CHAIN_INTERVAL_SEC + 300
+        add_log(f"Flopscan voucher okunamadı: {str(exc)[:160]}", "WARN")
+    save_state(st)
+
+
 def _truthy(val) -> bool:
     return str(val).strip().lower() in ("1", "true", "evet", "on")
 
@@ -1225,6 +1254,10 @@ def worker_cycle() -> None:
         check_upstream_kfa()
     except Exception as exc:
         add_log(f"Kriptolia kontrol hatası: {exc}", "WARN")
+    try:
+        refresh_chain_vouchers()
+    except Exception as exc:
+        add_log(f"Voucher okuma hatası: {exc}", "WARN")
     if not INFERENCE_LOCK.locked() and not KFA_JOB_LOCK.locked():
         threading.Thread(target=kfa_job, daemon=True).start()
 
@@ -1443,8 +1476,9 @@ v5Refresh(); setInterval(v5Refresh,15000);
       <div id="kpi-mult" class="text-[10px] text-slate-400">Çarpan: -</div>
     </div>
     <div class="card px-3.5 py-2.5 border-emerald-500/30">
-      <div class="text-[10px] uppercase tracking-wider text-emerald-400">Tahmini Voucher (G_n / Kompute)</div>
-      <div id="kpi-voucher" class="text-lg font-bold text-emerald-300 mono mt-0.5">~0 FLOP</div>
+      <div class="text-[10px] uppercase tracking-wider text-emerald-400">Toplam Voucher (Zincir)</div>
+      <div id="kpi-voucher-chain" class="text-lg font-bold text-emerald-300 mono mt-0.5">-</div>
+      <div id="kpi-voucher" class="text-[10px] text-slate-400">Tahmini: ~0 FLOP</div>
       <div id="kpi-paid" class="text-[10px] text-slate-400">Net Ödenen: 0 FLOP</div>
     </div>
     <div class="card px-3.5 py-2.5">
@@ -1562,6 +1596,7 @@ v5Refresh(); setInterval(v5Refresh,15000);
           'Cüzdan: ' + d.wallet + '  ·  DID: ' + (d.did ? d.did.slice(0, 22) + '...' : '-');
         document.getElementById('badge-kfa').textContent =
           'kfa: ' + (st.kfa_local_commit || '-');
+        { const m = /(\d+\.\d+\.\d+)/.exec(st.kfa_local_commit || ''); if (m) document.getElementById('ui-version-badge').textContent = 'v' + m[1]; }
         document.getElementById('badge-env').textContent = d.has_nvidia ? 'AI: Aktif' : 'AI: Anahtar Yok';
 
         // Worker Button
@@ -1588,7 +1623,15 @@ v5Refresh(); setInterval(v5Refresh,15000);
             el.className = 'text-[10px] ' + (m > lim ? 'text-rose-400' : (m > 20 ? 'text-amber-400' : 'text-emerald-400'));
           } else { el.textContent = 'Çarpan: -'; el.className = 'text-[10px] text-slate-400'; }
         }
-        document.getElementById('kpi-voucher').textContent = '~' + (v.est_voucher_flop || 0) + ' FLOP';
+        document.getElementById('kpi-voucher').textContent = 'Tahmini (panel): ~' + (v.est_voucher_flop || 0) + ' FLOP';
+        {
+          const vc = st.voucher_chain_flop, el = document.getElementById('kpi-voucher-chain');
+          if (typeof vc === 'number') {
+            const t = st.voucher_chain_ts ? new Date(st.voucher_chain_ts * 1000).toLocaleTimeString('tr-TR', {hour: '2-digit', minute: '2-digit'}) : '';
+            el.textContent = vc.toFixed(2) + ' FLOP';
+            el.title = (st.voucher_chain_mints || 0) + ' mint · flopscan ' + t;
+          } else { el.textContent = '-'; }
+        }
         document.getElementById('kpi-paid').textContent = 'Net Ödenen: ' + (v.total_paid_flop || 0) + ' FLOP';
         document.getElementById('kpi-settled').textContent = String(v.settled_count || 0);
         document.getElementById('kpi-channels').textContent = 'Toplam Kanal: ' + (v.total_channels || 0);
