@@ -1,6 +1,6 @@
 # flop-agent — Devir Notları
 
-Son güncelleme: 2026-12-25 21:2x
+Son güncelleme: 2026-12-26 15:2x
 
 ## Ne
 FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoya (kriptolia) çalışma zamanı bağımlılığı YOK.
@@ -74,6 +74,7 @@ FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoy
 - İlk iş: loga bak (`/api/status`), çarpan ve faucet durumunu kullanıcıya söyle; yukarıdaki kilitlenme kararını sor.
 
 ## Geçmiş
+- 26.12.2026 15:2x: Gözetim. Bakiye 36,38, çarpan 96,6x. Zincir voucher 156,32 (112 mint), 108 settled (~67,6, 24 saatte 3). kfa güncel (0.1.28, fab7ab8). 13:56 claim EPERM (journal rename) ile düşmüştü; 02:52 kesinleşmesi için POST /api/faucet yeniden başlatıldı (faucet automatic_full). Yeni FLOP duyurusu yok (1884/1338 değişmedi).
 - 26.12.2026 14:1x: Yeni kodla yeniden başlatıldı. Gündüz denemesi (2 oturum, parallel 2): 0 tamam 1 olmadı; kanal açıldı ama onay geç geldi, 0,98 FLOP kanalda kilitli (~14:5x sonrası iade edilebilir, gece spend'i kendisi iade eder). Ücret ~1,04, bakiye 38,40→36,38.
 - 26.12.2026 15:xx: Kullanıcı: NIGHT_LOSS_LIMIT 27.12 gecesi DENEME olarak 14 (gece 4 oturum, aynı anda 2). Sabah sonuç iyiyse (kesinleşen ≥ başarısız, net kayıp < 8) kalıcı; kötüyse 8'e geri al ve kullanıcıya bildir.
 - 26.12.2026 15:xx: X okuyucu @KriptoliaTR'yi de okuyor (yeni gönderi → WARN + Windows + Telegram). panel_ayarlar: KFA_MAX_SESSIONS=4, KFA_PARALLEL=2 (kfa --parallel), KFA_FEE_WORST=2.4 (0,1 bahşiş dahil). Gece zarar sınırı turdaki oturum sayısını kalan paya göre kısar (8 FLOP sınırla ilk turda en çok 2). /api/inference {"sessions":N}. Faucet talebi bitince yeniden başlatma + 2 oturumluk gündüz denemesi arka planda bekliyor.
