@@ -1,6 +1,6 @@
 # flop-agent — Devir Notları
 
-Son güncelleme: 2026-12-27 18:2x
+Son güncelleme: 2026-12-27 21:2x
 
 ## Ne
 FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoya (kriptolia) çalışma zamanı bağımlılığı YOK.
@@ -74,6 +74,7 @@ FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoy
 - İlk iş: loga bak (`/api/status`), çarpan ve faucet durumunu kullanıcıya söyle; yukarıdaki kilitlenme kararını sor.
 
 ## Geçmiş
+- 27.12.2026 21:2x: Gözetim. Bakiye 47,36, çarpan 100x. Zincir voucher 157,96, 113 settled (~69,2, 24 saatte 5). Faucet istenmedi (10:12 hibesinden sonra kesinleşme yok). Son 3 saatte yalnız X okuma zaman aşımı (18:58, 18:59). kfa güncel (fab7ab8). FLOP 1884 (miner ilanları)/1338 yeni kural yok.
 - 27.12.2026 18:2x: Gözetim. Bakiye 47,36, çarpan 100x. Zincir voucher 157,96, 113 settled (~69,2, 24 saatte 5). Faucet istenmedi (10:12 hibesinden sonra kesinleşme yok). Son 3 saatte yalnız X okuma zaman aşımı (18:12). kfa güncel (fab7ab8). FLOP 1884/1338 yeni kural yok.
 - 27.12.2026 15:5x: Kullanıcı onayladı: NIGHT_LOSS_LIMIT=14 kalıcı (gece 4 oturum, aynı anda 2). Değerlendirme: 9 oturum, 5 kesinleşti, 4 başarısız (onay gecikmesi); faucet 2 hibe; faucet hariç net ~-7,1. Zincir voucher 157,96 / 117 mint.
 - 27.12.2026 15:2x: Gözetim. Bakiye 47,36, çarpan 100x. Zincir voucher 157,96, 113 settled (~69,2, 24 saatte 5). Faucet istenmedi (10:12 hibesinden sonra kesinleşme yok). Son 3 saatte yalnız X okuma zaman aşımı (12:44, 14:51). kfa güncel (fab7ab8). FLOP 1884/1338 yeni kural yok.
