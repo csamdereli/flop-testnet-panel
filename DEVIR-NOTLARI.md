@@ -74,6 +74,7 @@ FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoy
 - İlk iş: loga bak (`/api/status`), çarpan ve faucet durumunu kullanıcıya söyle; yukarıdaki kilitlenme kararını sor.
 
 ## Geçmiş
+- 27.12.2026 15:5x: Kullanıcı onayladı: NIGHT_LOSS_LIMIT=14 kalıcı (gece 4 oturum, aynı anda 2). Değerlendirme: 9 oturum, 5 kesinleşti, 4 başarısız (onay gecikmesi); faucet 2 hibe; faucet hariç net ~-7,1. Zincir voucher 157,96 / 117 mint.
 - 27.12.2026 15:2x: Gözetim. Bakiye 47,36, çarpan 100x. Zincir voucher 157,96, 113 settled (~69,2, 24 saatte 5). Faucet istenmedi (10:12 hibesinden sonra kesinleşme yok). Son 3 saatte yalnız X okuma zaman aşımı (12:44, 14:51). kfa güncel (fab7ab8). FLOP 1884/1338 yeni kural yok.
 - 27.12.2026 12:2x: Gözetim. Bakiye 47,36 (09:22 istenen faucet 10:12'de 10 FLOP verdi), çarpan 100x. Zincir voucher 157,96, 113 settled (~69,2, 24 saatte 5). Faucet istenmedi (hibeden sonra kesinleşme yok). Son 3 saatte WARN/ERROR yok. kfa güncel (fab7ab8). FLOP 1884 (miner ilanları)/1338 yeni kural yok.
 - 27.12.2026 09:2x: Gözetim. Bakiye 37,36, çarpan 100x. Zincir voucher 157,96, 113 settled (~69,2, 24 saatte 5). 04:37 hibesinden sonra 06:20 kesinleşme var → 09:22 faucet istendi (kfa claim arka planda deniyor, sonuç bekleniyor). 08:22 claim EPERM (bilinen). kfa güncel (fab7ab8). FLOP 1884 (miner ilanı)/1338 yeni kural yok.
