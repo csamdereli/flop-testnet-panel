@@ -1,6 +1,6 @@
 # flop-agent — Devir Notları
 
-Son güncelleme: 28.12.2026 13:0x. Yeni oturum yalnız bunu okuyup devam eder. Eski ayrıntı ve tüm geçmiş: `DEVIR-ARSIV.md` (gerekmedikçe açma).
+Son güncelleme: 28.12.2026 15:3x. Yeni oturum yalnız bunu okuyup devam eder. Eski ayrıntı ve tüm geçmiş: `DEVIR-ARSIV.md` (gerekmedikçe açma).
 
 ## Amaç
 FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullanıcı, 28.12).
@@ -8,6 +8,7 @@ FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullan
 ## Şu anki durum (28.12 13:02)
 - Bakiye 47,64 FLOP. Zincirdeki voucher 158,82 / 120 mint. Çarpan 100x (18.12'den beri; 25.12'de kısa süre 90,7x).
 - kfa çatalı 0.1.28 (Kriptolia `fab7ab8`), SDK 0.18.0 (npm'de 0.19.0 var, uyumsuzluk yok, geçilmedi). kfa boşta.
+- **Kriptolia 0.1.29 (`083dfc8`) BEKLİYOR, birleştirilmedi** (aşağıda madde 5).
 - 28.12'de voucher optimizasyonu yapıldı (commit `82ba20a`), sunucu 12:59'da yeni kodla başladı. **Gerçek oturumla henüz denenmedi**; ilk sonuç 29.12 gecesi 01–06.
 
 ## Yarım iş ve sıradaki adım
@@ -19,6 +20,7 @@ FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullan
 2. Kötüyse geri dönüş: `panel_ayarlar.json` içinde `KFA_TURNS=12`, `KFA_MAX_PER_SESSION=1`.
 3. Açık sorular: 28.12 05:51 turunu watchdog 6360 sn'de kapattı (2. oturum 11 turu bitirmişti; zaman sınırı artık daha uzun). Zincir o tur için +2 mint gösteriyor, panel 1 sayıyor: panelin "closed" saydığı oturum ödenmiş olabilir.
 4. 26.12 öğleden sonrasından beri 7 kanalda ~6,75 FLOP kilitli. 100x'te iade ücreti (~1,39) tutardan yüksek olduğu için kfa iade etmiyor; çarpan düşünce geri alınır. "Sonraki tur geri alır" deme.
+5. **Kriptolia 0.1.29: kullanıcı kararı bekliyor; gözetim her turda yeniden denemesin** (sha `083dfc8` kaldığı sürece). Hazır birleştirme: `bekleyen/kfa-0.1.29.patch` (`git apply`, sonra kfa içinde `npm install --ignore-scripts`, KFA_COMMIT/CATAL güncelle, `POST /api/restart`). Güvenlik incelemesi temiz. Testte 294'ün 292'si geçti; bilinen eski hata dışında bir yeni hata var: "skip: the kept list is shown..." (dosya izni 0600 bekliyor, Windows 0666 veriyor; saf upstream'de de aynı). Görev kuralı "başka hata çıkarsa geri al" dediği için geri alındı. Getirdikleri: SDK 0.19.0, işlem ömrü 32 blok, upstream'in kendi geç-onay takibi, dolu görünen miner'lar da aday, `--long-window`. Yamada bizim `patientSubmitter` adı `localPatientSubmitter` oldu (upstream aynı adı kullanıyor), ikisi iç içe çalışır.
 
 ## Ayarlar ve sınırlar (`panel_ayarlar.json`, gitignore; değişince yeniden başlatma gerekmez)
 | Anahtar | Değer | Anlamı |
@@ -52,7 +54,7 @@ FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullan
 - **Panel + motor (harcamayı yapan budur):** `.venv\Scripts\python.exe flop_server.py`, PID 29612 (başlatıcı) ve 572 (8787'yi dinleyen); yeniden başlatınca PID değişir. Zamanlanmış görev "FLOP Agent Server" oturum açılışında başlatır; "FLOP Panel Ac" paneli açar.
   Elle başlat: `Start-ScheduledTask 'FLOP Agent Server'`. Durdur: tepsi simgesi → "Sunucuyu Durdur". Yeniden başlat: `POST /api/restart` (kfa meşgulken reddeder).
 - **"FLOP gözetim (süresiz)"** (Claude zamanlanmış görevi, id `flop-3gun-gozetim`): 3 saatte bir, xx:17 civarı kendi oturumunda çalışır. Kontrol eder, gerekirse faucet ister, Kriptolia'yı birleştirir, "Geçmiş"e satır ekleyip commit eder. Elle harcama başlatmaz. Metni: `C:\Users\csamdereli\.claude\scheduled-tasks\flop-3gun-gozetim\SKILL.md`.
-- Eski oturuma bağlı zamanlayıcı, döngü ya da izleyici yok; yeniden kurulacak bir şey de yok. Sabah raporu zamanlayıcısı 24.12'de tek sefer çalıştı ve bitti.
+- 29.12 06:33 gece raporu hatırlatması yeni flop oturumunda kurulu (tek sefer; uygulama kapanırsa silinir, o zaman raporu elle yap). Eski oturuma bağlı zamanlayıcı yok. Eski sabah raporu zamanlayıcısı 24.12'de tek sefer çalıştı ve bitti.
 - Çakışma olmasın: elle harcama ya da faucet öncesi `/api/status` → `kfa_busy` false olmalı. kfa'yı panel dışından aynı anda çalıştırma.
 
 ## Dosyalar
@@ -79,6 +81,7 @@ FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullan
 - kfa testinde bilinen tek eski hata: "spend: pays the best miner until the budget is used".
 
 ## Geçmiş
+- 28.12.2026 15:3x: Gözetim. Bakiye 47,64, çarpan 100x. Zincir voucher 158,82 / 120 mint, 115 settled (~69,8, 24 saatte 2). Kriptolia 0.1.29 birleştirildi, testte yeni hata çıktı (skip, Windows dosya izni), kural gereği geri alındı; yama `bekleyen/` içinde (Açık iş 5). kfa 0.1.28 / SDK 0.18.0 yerinde. Elle faucet istenmedi (12:14 hibesinden sonra kesinleşme yok). Motorun 15:29 periyodik faucet denemesi geri alma sırasında çalıştı ve sonuç loglamadan bitti (kfa dosyaları o an değişiyordu, kesilmiş olabilir; hak yoktu). WARN: X okuma zaman aşımları, 15:27'de düzeldi. FLOP duyurusu yeni yok (son: 25.12 cli 0.14.0). Panelin X özeti Türkçe özet yerine modelin düşünme metnini gösteriyor.
 - 28.12.2026: VOUCHER OPTİMİZASYONU (kullanıcı: amaç bakiye erimeden en çok voucher). (1) 25-28.12 arası başarısız 8 oturumun hepsi SDK'nın 120 sn onay beklemesinden; kfa.mjs'e `lateSendResult` + `patientSubmitter` eklendi: geç onaylanan açılış zincirde aranır, oturum aynı kanalla sürer (yeniden imza/ödeme yo
 - 28.12.2026 12:4x: DÜZELTME: 27.12 15:5x notundaki "faucet hariç net ~-7,1" yanlış. Doğrusu: gece brüt çıkış ~19,0 FLOP, gece içi 10 hibe ile bakiye -9,0 (8 ölçütü tutmadı). Kilitli kanallar 100x çarpanda iade EDİLMİYOR (kfa: iade ücreti ~1,39 > kilitli ~0,95; çarpan düşene kadar bekler). 26.12 öğleden 
 - 28.12.2026 12:2x: Gözetim. Faucet 10 FLOP verdi (09:2x talebi, 165+ deneme, 12:14 logu) → bakiye 47,64, çarpan 100x. Zincir voucher 158,82 / 120 mint, 115 settled (~69,8, 24 saatte 2). Yeni faucet istenmedi (hibeden sonra kesinleşme yok). Son 3 saatte WARN/ERROR ve oturum yok. kfa güncel (fab7ab8), SDK 0.18.0 (npm 0.19.0
