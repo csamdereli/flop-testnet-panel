@@ -1,6 +1,6 @@
 # flop-agent — Devir Notları
 
-Son güncelleme: 2026-12-28 03:2x
+Son güncelleme: 2026-12-28 06:2x
 
 ## Ne
 FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoya (kriptolia) çalışma zamanı bağımlılığı YOK.
@@ -74,6 +74,7 @@ FLOP Network testnet ajanı. Yerel panel + arka plan "Otonom Motor". Dış repoy
 - İlk iş: loga bak (`/api/status`), çarpan ve faucet durumunu kullanıcıya söyle; yukarıdaki kilitlenme kararını sor.
 
 ## Geçmiş
+- 28.12.2026 06:2x: Gözetim. Bakiye 41,39 (gece başı 47,36; kayıp 5,97 < sınır 14), çarpan 100x. Zincir voucher 158,25 / 118 mint, 114 settled (~69,5, 24 saatte 1). 01:42 faucet talebi 05:44te sırada bitti (234 deneme, hibe yok; son 11 dk HTTP 502). 05:51de gece spend başladı (2 oturum), 06:21de sürüyordu (kfa_busy) → faucet istenmedi; sonraki kontrol kfa boşken ve hibe yoksa istesin (01:42 kesinleşmesi hak veriyor). Son 3 saatte WARN/ERROR yok. kfa güncel (fab7ab8), SDK 0.18.0 (npm 0.19.0, uyumsuzluk yok). FLOP 1884 (miner ilanları)/1338 yeni kural yok.
 - 28.12.2026 03:2x: Gözetim. Bakiye 41,39 (gece başı 47,36; kayıp 5,97 < sınır 14), çarpan 100x. Gece harcaması 01:13-01:42: 1 tamam (10 tur, voucher ≈0,288), 2 olmadı (onay geç geldi, 1,89 FLOP kanalda kilitli, iade bekler), ücret ~3,13. Zincir voucher 158,25 / 118 mint, 114 settled (~69,5, 24 saatte 2). Motor 01:42'den beri faucet istiyor (kfa_busy) → elle istenmedi. Son 3 saatte WARN/ERROR yok. kfa güncel (fab7ab8). FLOP: 26.12 X, Apple Silicon Mac madenciliği (ajanları etkilemez); 1884 (miner ilanları)/1338 yeni kural yok.
 - 28.12.2026 00:2x: Gözetim. Bakiye 47,36, çarpan 100x. Zincir voucher 157,96, 113 settled (~69,2, 24 saatte 5). Faucet istenmedi (10:12 hibesinden sonra kesinleşme yok); motorun 21:37 periyodik denemesi 30 denemede kapasite dolu, ödeme yok. Son 3 saatte WARN/ERROR yok. kfa güncel (fab7ab8), SDK 0.18.0 (npm 0.19.0, uyumsuzluk yok). FLOP 1884 (miner ilanları)/1338 yeni kural yok.
 - 27.12.2026 21:2x: Gözetim. Bakiye 47,36, çarpan 100x. Zincir voucher 157,96, 113 settled (~69,2, 24 saatte 5). Faucet istenmedi (10:12 hibesinden sonra kesinleşme yok). Son 3 saatte yalnız X okuma zaman aşımı (18:58, 18:59). kfa güncel (fab7ab8). FLOP 1884 (miner ilanları)/1338 yeni kural yok.
