@@ -1,7 +1,7 @@
 // Local change (flop-agent): an open that finalizes after the SDK's 120 s watch is found on chain and used.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { deps, lateSendResult, patientSubmitter } from "../kfa.mjs";
+import { deps, lateSendResult, localPatientSubmitter } from "../kfa.mjs";
 import { blake2AsHex } from "@polkadot/util-crypto";
 
 const BYTES = "0x010203";
@@ -54,7 +54,7 @@ test("the submitter sends once and keeps the SDK's error when the chain has noth
     const w = world({ landsAt });
     await withDeps(w, async () => {
       const notes = [];
-      const s = patientSubmitter({ prepare: async () => ({ ...w.prepared, send: async () => { w.sends++; throw timeout(); } }) }, w.api, (k) => notes.push(k));
+      const s = localPatientSubmitter({ prepare: async () => ({ ...w.prepared, send: async () => { w.sends++; throw timeout(); } }) }, w.api, (k) => notes.push(k));
       const p = await s.prepare();
       if (found) assert.equal((await p.send()).txHash, TX);
       else await assert.rejects(p.send(), /unconfirmed/);
@@ -67,7 +67,7 @@ test("the submitter sends once and keeps the SDK's error when the chain has noth
 test("any other error passes through without a look", async () => {
   const w = world({ landsAt: 130 });
   await withDeps(w, async () => {
-    const s = patientSubmitter({ prepare: async () => ({ ...w.prepared, send: async () => { throw new Error("no"); } }) }, w.api, () => assert.fail("looked"));
+    const s = localPatientSubmitter({ prepare: async () => ({ ...w.prepared, send: async () => { throw new Error("no"); } }) }, w.api, () => assert.fail("looked"));
     await assert.rejects((await s.prepare()).send(), /^Error: no$/);
   });
 });
