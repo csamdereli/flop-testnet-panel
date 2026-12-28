@@ -1,6 +1,6 @@
 # flop-agent — Devir Notları
 
-Son güncelleme: 28.12.2026 18:2x. Yeni oturum yalnız bunu okuyup devam eder. Eski ayrıntı ve tüm geçmiş: `DEVIR-ARSIV.md` (gerekmedikçe açma).
+Son güncelleme: 28.12.2026 21:2x. Yeni oturum yalnız bunu okuyup devam eder. Eski ayrıntı ve tüm geçmiş: `DEVIR-ARSIV.md` (gerekmedikçe açma).
 
 ## Amaç
 FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullanıcı, 28.12).
@@ -50,10 +50,10 @@ FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullan
 `admin.env`, `wallet-keystore*.json`, `identity.pem`, `csamdereli.json`, `did.txt`, `nonce.txt`, `chrome_x_profile\`. `kfa_state\` içeriğini dışarı paylaşma. Notlara anahtar, parola, DID, cüzdan adresi yazma.
 
 ## Arka planda çalışanlar (hiçbiri Claude oturumuna bağlı değil)
-- **Panel + motor (harcamayı yapan budur):** `.venv\Scripts\python.exe flop_server.py`, PID 32256 (başlatıcı) ve 14896 (8787'yi dinleyen); yeniden başlatınca PID değişir. Zamanlanmış görev "FLOP Agent Server" oturum açılışında başlatır; "FLOP Panel Ac" paneli açar.
+- **Panel + motor (harcamayı yapan budur):** `.venv\Scripts\python.exe flop_server.py`, PID 12220 (başlatıcı) ve 21224 (8787'yi dinleyen); yeniden başlatınca PID değişir. Zamanlanmış görev "FLOP Agent Server" oturum açılışında başlatır; "FLOP Panel Ac" paneli açar.
   Elle başlat: `Start-ScheduledTask 'FLOP Agent Server'`. Durdur: tepsi simgesi → "Sunucuyu Durdur". Yeniden başlat: `POST /api/restart` (kfa meşgulken reddeder).
 - **"FLOP gözetim (süresiz)"** (Claude zamanlanmış görevi, id `flop-3gun-gozetim`): 3 saatte bir, xx:17 civarı kendi oturumunda çalışır. Kontrol eder, gerekirse faucet ister, Kriptolia'yı birleştirir, "Geçmiş"e satır ekleyip commit eder. Elle harcama başlatmaz. Metni: `C:\Users\csamdereli\.claude\scheduled-tasks\flop-3gun-gozetim\SKILL.md`.
-- 29.12 06:33 gece raporu hatırlatması yeni flop oturumunda kurulu (tek sefer; uygulama kapanırsa silinir, o zaman raporu elle yap). Eski oturuma bağlı zamanlayıcı yok. Eski sabah raporu zamanlayıcısı 24.12'de tek sefer çalıştı ve bitti.
+- 29.12 06:33 gece raporu hatırlatması yeni flop oturumunda kuruluydu (tek sefer; uygulama kapanırsa silinir). 28.12 19:59'da bilgisayar yeniden başladı, hatırlatma büyük olasılıkla silindi (doğrulanmadı): raporu 29.12 sabahı elle yap. Eski oturuma bağlı zamanlayıcı yok. Eski sabah raporu zamanlayıcısı 24.12'de tek sefer çalıştı ve bitti.
 - Çakışma olmasın: elle harcama ya da faucet öncesi `/api/status` → `kfa_busy` false olmalı. kfa'yı panel dışından aynı anda çalıştırma.
 
 ## Dosyalar
@@ -80,6 +80,7 @@ FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullan
 - kfa testinde bilinen iki hata: "spend: pays the best miner until the budget is used" ve "skip: the kept list is shown..." (0.1.29; Windows dosya izni, saf upstream'de de var).
 
 ## Geçmiş
+- 28.12.2026 21:2x: Gözetim. Bakiye 47,64, çarpan 100x. Zincir voucher 158,82 / 120 mint, 115 settled (~69,8, 24 saatte 2). Bilgisayar 19:59'da yeniden başladı, panel 20:00'de kendiliğinden açıldı. Faucet istenmedi (12:14 hibesinden sonra kesinleşme yok). kfa 0.1.29 (083dfc8) = upstream, SDK 0.19.0 = npm. Son 3 saatte tek WARN: 21:04 X okuma zaman aşımı. Yeni FLOP duyurusu yok (son sürüm 25.12 cli 0.14.0). Bu makinede `gh` yok; issue'lar GitHub API'den okundu.
 - 28.12.2026 18:2x: Gözetim. Bakiye 47,64, çarpan 100x. Zincir voucher 158,82 / 120 mint, 115 settled (~69,8, 24 saatte 2). Faucet istenmedi (12:14 hibesinden sonra kesinleşme yok). kfa 0.1.29 (083dfc8) = upstream, SDK 0.19.0 = npm. Son 3 saatte tek WARN: 17:45 X okuma zaman aşımı. Yeni FLOP duyurusu yok. state.upstream_new_sha hâlâ 083dfc8 gösteriyor ama kurulu sürüm bu; yeniden birleştirme gerekmez.
 - 28.12.2026 15:3x: Kullanıcı "Kur" dedi: Kriptolia 0.1.29 (`083dfc8`) + SDK 0.19.0 kuruldu, sunucu 15:33'te yeni sürümle başladı. Tam test aynı kodla 292/294, kurulumdan sonra küçük test dosyaları tekrar geçti.
 - 28.12.2026 15:3x: Gözetim. Bakiye 47,64, çarpan 100x. Zincir voucher 158,82 / 120 mint, 115 settled (~69,8, 24 saatte 2). Kriptolia 0.1.29 birleştirildi, testte yeni hata çıktı (skip, Windows dosya izni), kural gereği geri alındı; yama `bekleyen/` içinde (Açık iş 5). kfa 0.1.28 / SDK 0.18.0 yerinde. Elle faucet istenmedi (12:14 hibesinden sonra kesinleşme yok). Motorun 15:29 periyodik faucet denemesi geri alma sırasında çalıştı ve sonuç loglamadan bitti (kfa dosyaları o an değişiyordu, kesilmiş olabilir; hak yoktu). WARN: X okuma zaman aşımları, 15:27'de düzeldi. FLOP duyurusu yeni yok (son: 25.12 cli 0.14.0). Panelin X özeti Türkçe özet yerine modelin düşünme metnini gösteriyor.
