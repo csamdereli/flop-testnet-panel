@@ -1,6 +1,6 @@
 # flop-agent — Devir Notları
 
-Son güncelleme: 28.12.2026 15:3x. Yeni oturum yalnız bunu okuyup devam eder. Eski ayrıntı ve tüm geçmiş: `DEVIR-ARSIV.md` (gerekmedikçe açma).
+Son güncelleme: 28.12.2026 18:2x. Yeni oturum yalnız bunu okuyup devam eder. Eski ayrıntı ve tüm geçmiş: `DEVIR-ARSIV.md` (gerekmedikçe açma).
 
 ## Amaç
 FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullanıcı, 28.12).
@@ -80,6 +80,7 @@ FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullan
 - kfa testinde bilinen iki hata: "spend: pays the best miner until the budget is used" ve "skip: the kept list is shown..." (0.1.29; Windows dosya izni, saf upstream'de de var).
 
 ## Geçmiş
+- 28.12.2026 18:2x: Gözetim. Bakiye 47,64, çarpan 100x. Zincir voucher 158,82 / 120 mint, 115 settled (~69,8, 24 saatte 2). Faucet istenmedi (12:14 hibesinden sonra kesinleşme yok). kfa 0.1.29 (083dfc8) = upstream, SDK 0.19.0 = npm. Son 3 saatte tek WARN: 17:45 X okuma zaman aşımı. Yeni FLOP duyurusu yok. state.upstream_new_sha hâlâ 083dfc8 gösteriyor ama kurulu sürüm bu; yeniden birleştirme gerekmez.
 - 28.12.2026 15:3x: Kullanıcı "Kur" dedi: Kriptolia 0.1.29 (`083dfc8`) + SDK 0.19.0 kuruldu, sunucu 15:33'te yeni sürümle başladı. Tam test aynı kodla 292/294, kurulumdan sonra küçük test dosyaları tekrar geçti.
 - 28.12.2026 15:3x: Gözetim. Bakiye 47,64, çarpan 100x. Zincir voucher 158,82 / 120 mint, 115 settled (~69,8, 24 saatte 2). Kriptolia 0.1.29 birleştirildi, testte yeni hata çıktı (skip, Windows dosya izni), kural gereği geri alındı; yama `bekleyen/` içinde (Açık iş 5). kfa 0.1.28 / SDK 0.18.0 yerinde. Elle faucet istenmedi (12:14 hibesinden sonra kesinleşme yok). Motorun 15:29 periyodik faucet denemesi geri alma sırasında çalıştı ve sonuç loglamadan bitti (kfa dosyaları o an değişiyordu, kesilmiş olabilir; hak yoktu). WARN: X okuma zaman aşımları, 15:27'de düzeldi. FLOP duyurusu yeni yok (son: 25.12 cli 0.14.0). Panelin X özeti Türkçe özet yerine modelin düşünme metnini gösteriyor.
 - 28.12.2026: VOUCHER OPTİMİZASYONU (kullanıcı: amaç bakiye erimeden en çok voucher). (1) 25-28.12 arası başarısız 8 oturumun hepsi SDK'nın 120 sn onay beklemesinden; kfa.mjs'e `lateSendResult` + `patientSubmitter` eklendi: geç onaylanan açılış zincirde aranır, oturum aynı kanalla sürer (yeniden imza/ödeme yo
