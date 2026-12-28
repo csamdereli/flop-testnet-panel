@@ -1010,7 +1010,7 @@ def run_flop_inference(prompt: str = "", max_sessions: int | None = None) -> dic
         fee_lim = clamp_num(cfg["FEE_MULTIPLIER_LIMIT"], 1, 100, 50)
         extra += ["--max-fee-multiplier", f"{fee_lim:g}"]
         # Çok turlu oturum (kfa 0.1.24): aynı kanalda ~33k tokenlık tablo üstünden art arda sorular → G_n (voucher) katlanır.
-        turns = int(clamp_num(cfg["KFA_TURNS"], 1, 20, 5))
+        turns = int(clamp_num(cfg["KFA_TURNS"], 1, 40, 5))
         parallel = 1
         if turns > 1:
             # Çok turda kfa kısa yanıt (256) kullanır: G_n tablodan gelir, uzun yanıt turu 2,5 dk sınırına iter.
@@ -1163,6 +1163,21 @@ def night_spend_reason(cfg: dict, st: dict) -> str:
     return f"gece penceresi {start:02d}:00–{end:02d}:00" if inside else ""
 
 
+def claim_if_due() -> None:
+    """Kesinleşmiş oturumdan sonra ertelenen faucet talebini bir kez başlatır (sonrasını periyodik deneme sürdürür)."""
+    st = load_state()
+    if not st.get("claim_due") or not st.get("faucet_online") or not INFERENCE_LOCK.acquire(blocking=False):
+        return
+    try:
+        st["claim_due"] = False
+        save_state(st)
+        add_log("Kesinleşmiş oturum var; faucet isteniyor.")
+        request_testnet_faucet()
+    finally:
+        INFERENCE_LOCK.release()
+    check_testnet_and_balance()
+
+
 def kfa_job() -> None:
     """Arka plan: bakiye düşükse faucet (saatte en çok 1), Oto açıksa harca. Aynı anda tek kopya çalışır."""
     if INFERENCE_LOCK.locked() or not KFA_JOB_LOCK.acquire(blocking=False):
@@ -1188,6 +1203,7 @@ def kfa_job() -> None:
         if not _truthy(cfg["AUTO_SPEND_ENABLED"]):
             reason = night_spend_reason(cfg, load_state())
             if not reason:
+                claim_if_due()
                 return
             # Gecelik zarar sınırı: gece/ucuz-çarpan harcamaları günün ilk denemesindeki bakiyeden en çok N FLOP düşürebilir.
             limit = clamp_num(cfg.get("NIGHT_LOSS_LIMIT", "6"), 0.5, 50, 6)
@@ -1206,6 +1222,7 @@ def kfa_job() -> None:
                     send_windows_notification("FLOP: gece denemesi durdu", msg)
                     send_telegram(f"⚠️ FLOP {msg}")
                     st = load_state(); st["night_loss_alerted"] = True; save_state(st)
+                claim_if_due()
                 return
             cap_sessions = max(1, int((bal - (start_bal - limit)) // one))
             add_log(f"Gece modu harcama denemesi: {reason} (başlangıç {start_bal:.2f}, zarar sınırı {limit:g} FLOP, "
@@ -1214,13 +1231,12 @@ def kfa_job() -> None:
             cap_sessions = None
         if bal >= per + 0.1:
             res = run_flop_inference(max_sessions=cap_sessions)
-            if res.get("sessions", 0) > 0 and load_state().get("faucet_online") and INFERENCE_LOCK.acquire(blocking=False):
-                try:
-                    add_log("Kesinleşmiş oturum var; faucet isteniyor.")
-                    request_testnet_faucet()
-                finally:
-                    INFERENCE_LOCK.release()
-                check_testnet_and_balance()
+            if res.get("sessions", 0) > 0:
+                # Hibe son hibeden beri ödenenin 2 katı (en az 10): gece payı sürerken istenmez, çünkü sıradaki talep
+                # kfa'yı saatlerce meşgul edip kalan harcama turlarını engelliyordu. Pay bitince ya da pencere kapanınca istenir.
+                st = load_state(); st["claim_due"] = True; save_state(st)
+                if cap_sessions is None:
+                    claim_if_due()
     except Exception as exc:
         add_log(f"kfa işi hatası: {exc}", "WARN")
     finally:

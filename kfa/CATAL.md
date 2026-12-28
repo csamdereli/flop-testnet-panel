@@ -9,3 +9,5 @@ Bu klasör, kriptolia/flop-agent v0.1.28 (commit fab7ab8; 25.12 18:3x üç yollu
   madenciler ve flop-labs/network duyuru issue'ları.
 
 Değişiklikler burada yapılır ve proje reposunda izlenir. Bağımlılıklar: `npm ci --ignore-scripts`.
+
+- 28.12.2026: `lateSendResult` / `patientSubmitter` / `LATE_OPEN_*` (kfa.mjs) ve test/late-open.test.mjs: 120 sn içinde onaylanmayan açılış zincirde aranır. Birleştirmede korunmalı.

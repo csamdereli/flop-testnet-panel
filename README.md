@@ -52,6 +52,10 @@ Panel 30 dakikada bir `X_TARGET_USERNAME` (@flop_labs) ve `X_EXTRA_USERNAMES` (v
 
 `KFA_MAX_SESSIONS` turdaki oturum sayısı, `KFA_PARALLEL` aynı anda kaç tanesinin çalışacağıdır (`--parallel`, yalnız çok turda). Gece zarar sınırı, kalan paya göre turdaki oturum sayısını kısar (oturum başı en kötü `KFA_MAX_PER_SESSION + KFA_FEE_WORST`). Elle harcamada `POST /api/inference {"sessions": N}` ile üst sınır verilebilir.
 
+## Geç onaylanan kanal
+
+SDK kanal açılışının onayını 120 sn bekler. Çatalımız süre dolunca aynı işlemi kesinleşen bloklarda arar (en çok 8 dk) ve bulursa oturumu o kanalla sürdürür; hiçbir şey yeniden imzalanmaz ya da gönderilmez. Kesinleşmiş oturumdan sonraki faucet talebi gece harcama payı bitince ya da pencere kapanınca gönderilir.
+
 ## Gece modu
 
 `panel_ayarlar.json`: `NIGHT_SPEND_ENABLED=1` ve `AUTO_SPEND_ENABLED=0` iken motor yalnız `NIGHT_SPEND_HOURS` (varsayılan `1-6`) saatlerinde ya da çarpan `CHEAP_FEE_MULT` (varsayılan 20x) altına inince harcar. Kesinleşmiş oturumdan sonra faucet kendiliğinden istenir. Rezerv ve ücret koruması aynen geçerlidir.

@@ -2645,10 +2645,82 @@ async function settleSpends(spendJournal, reader) {
   }
 }
 
+// Local change (flop-agent): the SDK stops watching a sent open after a fixed 120 s. From 25 to 28 December all 8 of our
+// failed sessions ended that way: the channel opened a little later, its fee and escrow were paid, and nobody used it.
+const LATE_OPEN_WAIT_MS = 8 * 60e3;
+const LATE_OPEN_STEP_MS = 6000;
+const LATE_OPEN_NOTES = {
+  longOpenLateLook: "Kanal açılışı 2 dakikada onaylanmadı; aynı işlem zincirde aranıyor (yeniden gönderilmez, ikinci kez ödenmez)...",
+  longOpenLateFound: "Geç onaylanan kanal bulundu ✓ oturum bu kanalla sürüyor.",
+};
+
+/**
+ * Looks for an already sent transaction in the finalized blocks its era allows, and gives what the SDK's own watcher
+ * would have ({ txHash, events, blockHash }), or null: never included, included with an error, or not found in time.
+ * Only reads the chain; nothing is signed or sent again.
+ */
+export async function lateSendResult(api, prepared, { mapEvents, maxWaitMs = LATE_OPEN_WAIT_MS } = {}) {
+  const wanted = String(prepared.txHash).toLowerCase();
+  const birth = BigInt(prepared.eraBirth);
+  const death = birth + BigInt(prepared.eraPeriod);
+  const giveUpAt = deps.now() + maxWaitMs;
+  let next = birth + 1n;
+  for (;;) {
+    const head = await api.rpc.chain.getFinalizedHead();
+    const block = BigInt((await api.rpc.chain.getHeader(head)).number.toString());
+    const last = block < death ? block : death;
+    while (next <= last) {
+      const heights = [];
+      for (let height = next; height < next + 8n && height <= last; height++) heights.push(height);
+      const hits = await Promise.all(heights.map(async (height) => {
+        const hash = await api.rpc.chain.getBlockHash(height.toString());
+        const body = (await api.rpc.chain.getBlock.raw(hash))?.block;
+        if (!body || Array.isArray(body.extrinsics) === false || BigInt(body.header.number) !== height) throw new Error(`block ${height} could not be read`);
+        return { hash, index: body.extrinsics.findIndex((bytes) => blake2AsHex(bytes) === wanted) };
+      }));
+      const hit = hits.find((x) => x.index >= 0);
+      if (hit !== undefined) {
+        const records = await (await api.at(hit.hash)).query.system.events();
+        const own = [...records].filter(({ phase }) => phase.isApplyExtrinsic && Number(phase.asApplyExtrinsic.toString()) === hit.index);
+        const names = own.map(({ event }) => `${event.section}.${event.method}`);
+        if (names.includes("system.ExtrinsicSuccess") === false || names.includes("system.ExtrinsicFailed")) return null;
+        return { txHash: prepared.txHash, events: mapEvents(own), blockHash: hit.hash.toHex() };
+      }
+      next += BigInt(heights.length);
+    }
+    if (block >= death || deps.now() >= giveUpAt) return null;
+    await deps.sleep(LATE_OPEN_STEP_MS);
+  }
+}
+
+/** The submitter, with a send that looks for its transaction on chain before it calls the outcome unconfirmed. */
+export function patientSubmitter(submitter, api, note = () => {}) {
+  const mapEvents = deps.sdk.computeChannel.mapChainEvents;
+  if (typeof submitter.prepare !== "function" || typeof mapEvents !== "function") return submitter;
+  const prepare = submitter.prepare.bind(submitter);
+  submitter.prepare = async (...args) => {
+    const prepared = await prepare(...args);
+    const send = prepared.send;
+    return { ...prepared, send: async () => {
+      try {
+        return await send();
+      } catch (error) {
+        if (unconfirmedSend(error) === false) throw error;
+        note("longOpenLateLook");
+        const found = await steadily(() => lateSendResult(api, prepared, { mapEvents })).catch(() => null);
+        if (found === null) throw error;
+        note("longOpenLateFound");
+        return found;
+      }
+    } };
+  };
+  return submitter;
+}
+
 /** The SDK's own journal of multi-turn sessions (under KFA_HOME), and the submitter whose spends it records. */
 function sessionJournal(client) {
   const cc = deps.sdk.computeChannel;
-  const submitter = new cc.FlopChainSubmitter(tippedApi(client.api), client.signer, true);
+  const submitter = patientSubmitter(new cc.FlopChainSubmitter(tippedApi(client.api), client.signer, true), client.api, (key) => log(LATE_OPEN_NOTES[key]));
   const spendJournal = new cc.FileSpendJournal(join(stateDir(), "sessions"), TESTNET_GENESIS, submitter.payer, { payersRoot: join(stateDir(), "payers") });
   return { submitter, spendJournal };
 }
