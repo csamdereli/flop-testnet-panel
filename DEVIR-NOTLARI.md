@@ -1,6 +1,6 @@
 # flop-agent — Devir Notları
 
-Son güncelleme: 29.12.2026 00:3x. Yeni oturum yalnız bunu okuyup devam eder. Eski ayrıntı ve tüm geçmiş: `DEVIR-ARSIV.md` (gerekmedikçe açma).
+Son güncelleme: 29.12.2026 03:2x. Yeni oturum yalnız bunu okuyup devam eder. Eski ayrıntı ve tüm geçmiş: `DEVIR-ARSIV.md` (gerekmedikçe açma).
 
 ## Amaç
 FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullanıcı, 28.12).
@@ -18,7 +18,7 @@ FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullan
    - Hibelerle birlikte bakiye 47,64'ün altına kalıcı iniyor mu. Yorumlarken brüt çıkışı ve hibeyi ayrı yaz.
 2. Kötüyse geri dönüş: `panel_ayarlar.json` içinde `KFA_TURNS=12`, `KFA_MAX_PER_SESSION=1`.
 3. Açık sorular: 28.12 05:51 turunu watchdog 6360 sn'de kapattı (2. oturum 11 turu bitirmişti; zaman sınırı artık daha uzun). Zincir o tur için +2 mint gösteriyor, panel 1 sayıyor: panelin "closed" saydığı oturum ödenmiş olabilir.
-4. 26.12 öğleden sonrasından beri 7 kanalda ~6,75 FLOP kilitli. 100x'te iade ücreti (~1,39) tutardan yüksek olduğu için kfa iade etmiyor; çarpan düşünce geri alınır. "Sonraki tur geri alır" deme.
+4. 11 eski kanalda ~10,51 FLOP kilitli (kfa logu, 29.12 03:21). 100x'te iade ücreti (~1,39) tutardan yüksek olduğu için kfa iade etmiyor; çarpan düşünce geri alınır. "Sonraki tur geri alır" deme.
 5. Kriptolia 0.1.29 28.12 15:33'te kuruldu (kullanıcı onayı), **gerçek oturumla henüz denenmedi**; 29.12 gecesi ilk deneme. Yenilikler: işlem ömrü 32 blok, upstream'in kendi geç-onay takibi (bizimki `localPatientSubmitter` adıyla iç katman), dolu görünen miner'lar da aday, `--long-window` (kullanılmıyor). 29.12 00:30'da üstüne 0.1.30 kuruldu (yalnız `claim`: 502 veren ölü talep 30 dk yerine 5 dk'da bırakılır). Sorun çıkarsa: önce 0.1.30, sonra 0.1.29 commit'ini `git revert` et, kfa içinde `npm install --ignore-scripts`, `POST /api/restart`.
 
 ## Ayarlar ve sınırlar (`panel_ayarlar.json`, gitignore; değişince yeniden başlatma gerekmez)
@@ -80,6 +80,7 @@ FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullan
 - kfa testinde bilinen iki hata: "spend: pays the best miner until the budget is used" ve "skip: the kept list is shown..." (0.1.29; Windows dosya izni, saf upstream'de de var).
 
 ## Geçmiş
+- 29.12.2026 03:2x: Gözetim. Bakiye 35,94 (gece başı 47,64; düşüş 11,70 < sınır 14), çarpan 99,96x. Yeni ayarların (24 tur) ve 0.1.30'un ilk gecesi: 01:02 turu 2 tamam + 1 olmadı (1,83 FLOP kilitli), 02:09 turu 1 tamam. 3 oturumda miner'a 5,69, ağ ücreti ~4,17, voucher ≈1,43 (24 turlu iki oturum 0,70 / 0,69; miner yavaşladığı için 2 turda kapanan 0,04). Panelin son 100 log satırında "Geç onaylanan kanal" yok; başarısızlığın nedeni bakılmadı. Zincir voucher 159,56 / 122 mint, 118 settled (~71,7, 24 saatte 4). Faucet 03:22'de elle istendi, not yazılırken sürüyordu (sonuç sonraki gözetimde). kfa 0.1.30 = upstream. SDK 0.19.1 hâlâ son sürüm, yeni FLOP duyurusu yok. WARN: 02:04 X zaman aşımı, 00:30 yeniden başlatma.
 - 29.12.2026 00:3x: Gözetim. Bakiye 47,64, çarpan 100x. Zincir voucher 158,82 / 120 mint, 115 settled (~69,8, 24 saatte 2). Kriptolia 0.1.30 (1218242) birleştirildi; test (scratchpad kopyasında) 292/294, kalan 2 hata bilinenler; sunucu 00:30'da yeniden başladı, sürüm doğrulandı. Faucet istenmedi (12:14 hibesinden sonra kesinleşme yok). FLOP SDK 0.19.1 çıktı (28.12; uyumluluk zorunluluğu yazmıyor), Kriptolia 0.19.0'a sabit olduğu için geçilmedi. Son 3 saatte WARN: 21:37 X okuma zaman aşımı.
 - 28.12.2026 21:2x: Gözetim. Bakiye 47,64, çarpan 100x. Zincir voucher 158,82 / 120 mint, 115 settled (~69,8, 24 saatte 2). Bilgisayar 19:59'da yeniden başladı, panel 20:00'de kendiliğinden açıldı. Faucet istenmedi (12:14 hibesinden sonra kesinleşme yok). kfa 0.1.29 (083dfc8) = upstream, SDK 0.19.0 = npm. Son 3 saatte tek WARN: 21:04 X okuma zaman aşımı. Yeni FLOP duyurusu yok (son sürüm 25.12 cli 0.14.0). Bu makinede `gh` yok; issue'lar GitHub API'den okundu.
 - 28.12.2026 18:2x: Gözetim. Bakiye 47,64, çarpan 100x. Zincir voucher 158,82 / 120 mint, 115 settled (~69,8, 24 saatte 2). Faucet istenmedi (12:14 hibesinden sonra kesinleşme yok). kfa 0.1.29 (083dfc8) = upstream, SDK 0.19.0 = npm. Son 3 saatte tek WARN: 17:45 X okuma zaman aşımı. Yeni FLOP duyurusu yok. state.upstream_new_sha hâlâ 083dfc8 gösteriyor ama kurulu sürüm bu; yeniden birleştirme gerekmez.
