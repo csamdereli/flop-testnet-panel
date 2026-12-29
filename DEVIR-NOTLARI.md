@@ -1,11 +1,11 @@
 # flop-agent — Devir Notları
 
-Son güncelleme: 29.12.2026 12:2x. Yeni oturum yalnız bunu okuyup devam eder. Eski ayrıntı ve tüm geçmiş: `DEVIR-ARSIV.md` (gerekmedikçe açma).
+Son güncelleme: 29.12.2026 15:2x. Yeni oturum yalnız bunu okuyup devam eder. Eski ayrıntı ve tüm geçmiş: `DEVIR-ARSIV.md` (gerekmedikçe açma).
 
 ## Amaç
 FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullanıcı, 28.12).
 
-## Şu anki durum (29.12 12:2x)
+## Şu anki durum (29.12 15:2x)
 - Bakiye 35,94 FLOP (hibe bekleniyor). Zincirdeki voucher 160,25 / 123 mint. Çarpan 100x.
 - kfa çatalı 0.1.30 (Kriptolia `1218242`, 29.12 00:30), SDK 0.19.0.
 - 28.12 voucher optimizasyonu (`82ba20a`) ilk gecesini geçti: 3 oturum tamam, 1 olmadı, +1,43 voucher, brüt çıkış 11,70 (miner 5,69 + ücret 4,17 + kilitli 1,83). Önceki gece 9,72 düşüşle +0,86. Ayarlar kalsın, geri dönüş gerekmedi.
@@ -14,7 +14,7 @@ FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullan
 1. 29.12 gece raporu Telegram'a yazıldı. Kalan kontroller (sonraki geceler):
    - 24 turlu oturumda voucher ~0,69-0,70 çıktı (34-35 M G_n). Miner yavaşlarsa erken kapanıyor (2 tur, 0,04 voucher için 1,83 FLOP); tekrarlarsa incele.
    - "Geç onaylanan kanal bulundu ✓" logu 29.12 gecesi yok; başarısız 1 oturumun nedeni bilinmiyor, kurtarma kodu hâlâ doğrulanmadı.
-   - Faucet talebi harcamadan sonra 03:21'de başladı, 07:22'de 240 denemede hibesiz bitti (kapasite dolu); motorun 07:37 talebi de 11:38'de 244 denemede aynı nedenle bitti; 12:2x'te üçüncüsü elle istendi, sürüyor; hibe beklentisi ~11,4 (ödenen 5,69 x 2). 10'dan büyük hibe henüz hiç görülmedi.
+   - Faucet talebi harcamadan sonra 03:21'de başladı, 07:22'de 240 denemede hibesiz bitti (kapasite dolu); motorun 07:37 talebi de 11:38'de 244 denemede aynı nedenle bitti; 12:2x'te elle istenen üçüncüsü 13:06'da EPERM ile kesildi (45. deneme); 15:2x'te dördüncüsü elle istendi, sürüyor; hibe beklentisi ~11,4 (ödenen 5,69 x 2). 10'dan büyük hibe henüz hiç görülmedi.
    - Hibelerle birlikte bakiye 47,64'ün altına kalıcı iniyor mu. Yorumlarken brüt çıkışı ve hibeyi ayrı yaz.
 2. Kötüyse geri dönüş: `panel_ayarlar.json` içinde `KFA_TURNS=12`, `KFA_MAX_PER_SESSION=1`.
 3. Açık sorular: 28.12 05:51 turunu watchdog 6360 sn'de kapattı (2. oturum 11 turu bitirmişti; zaman sınırı artık daha uzun). Zincir o tur için +2 mint gösteriyor, panel 1 sayıyor: panelin "closed" saydığı oturum ödenmiş olabilir.
@@ -75,11 +75,12 @@ FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullan
 
 ## Bilinen hatalar
 - Kanal onayı 120 sn'yi geçince SDK vazgeçiyordu: 25–28.12 arasındaki 8 başarısız oturumun tamamı. Kurtarma kodu eklendi, canlı oturumda doğrulanmadı.
-- `kfa claim` bazen EPERM ile kesiliyor (journal .tmp → .json, dosya kilidi). Motor yeniden dener.
+- `kfa claim` bazen EPERM ile kesiliyor (journal .tmp → .json, dosya kilidi). Motor yeniden dener ama hemen değil: 29.12 13:06 kesintisinden sonra 15:21'e kadar denememişti, gözetim elle istedi.
 - X okuma ara sıra zaman aşımına uğruyor; zararsız.
 - kfa testinde bilinen iki hata: "spend: pays the best miner until the budget is used" ve "skip: the kept list is shown..." (0.1.29; Windows dosya izni, saf upstream'de de var).
 
 ## Geçmiş
+- 29.12.2026 15:2x: Gözetim. Bakiye 35,94, çarpan 100x. Zincir voucher 160,25 / 123 mint, 118 settled (~71,7, 24 saatte 3); yeni oturum yok. 12:2x faucet talebi 13:06'da EPERM (journal dosya kilidi) ile kesildi, 45 deneme, hibe yok; 15:2x'te elle yeniden istendi, not yazılırken sürüyordu. kfa 0.1.30 = upstream. Son 3 saatte WARN: EPERM ve 13:05 X okuma zaman aşımı (iki hesap). FLOP duyurusu (@flop_labs, 29.12): pazartesi günlük iş rekoru, oturum kapatma isteklerinin %98'inden fazlası geçiyor (gönderinin panelde yalnız başı okunuyor). Çarpan düzeltmesi haberi yok; SDK 0.19.1 son sürüm.
 - 29.12.2026 12:2x: Gözetim. Bakiye 35,94, çarpan 100x. Zincir voucher 160,25 / 123 mint, 118 settled (~71,7, 24 saatte 3); yeni oturum yok. 07:37 faucet talebi 11:38'de hibesiz bitti (244 deneme, kapasite dolu, ödeme yok); 12:2x'te elle yeniden istendi, not yazılırken sürüyordu. kfa 0.1.30 = upstream. Son 3 saatte tek WARN: 12:00 X okuma zaman aşımı. Yeni FLOP duyurusu yok; SDK 0.19.1 son sürüm.
 - 29.12.2026 09:2x: Gözetim. Bakiye 35,94, çarpan 99,96x. Zincir voucher 160,25 / 123 mint, 118 settled (~71,7, 24 saatte 3); yeni oturum yok. 03:21 faucet talebi 07:22'de hibesiz bitti (240 deneme, kapasite dolu, ödeme yok); motor 07:37'de kendisi yeniden istedi, hâlâ sürüyor (kfa_busy), elle istenmedi. Son hibe 28.12 12:14. kfa 0.1.30 = upstream. Son 3 saatte WARN/ERROR yok. Yeni FLOP duyurusu yok; SDK 0.19.1 son sürüm.
 - 29.12.2026 06:3x: Gece raporu okundu, Telegram'a yazıldı. Ayar değişmedi.
