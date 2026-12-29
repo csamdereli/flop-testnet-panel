@@ -1,20 +1,20 @@
 # flop-agent — Devir Notları
 
-Son güncelleme: 29.12.2026 06:2x. Yeni oturum yalnız bunu okuyup devam eder. Eski ayrıntı ve tüm geçmiş: `DEVIR-ARSIV.md` (gerekmedikçe açma).
+Son güncelleme: 29.12.2026 09:2x. Yeni oturum yalnız bunu okuyup devam eder. Eski ayrıntı ve tüm geçmiş: `DEVIR-ARSIV.md` (gerekmedikçe açma).
 
 ## Amaç
 FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullanıcı, 28.12).
 
-## Şu anki durum (28.12 13:02)
-- Bakiye 47,64 FLOP. Zincirdeki voucher 158,82 / 120 mint. Çarpan 100x (18.12'den beri; 25.12'de kısa süre 90,7x).
+## Şu anki durum (29.12 09:2x)
+- Bakiye 35,94 FLOP (hibe bekleniyor). Zincirdeki voucher 160,25 / 123 mint. Çarpan 99,96x.
 - kfa çatalı 0.1.30 (Kriptolia `1218242`, 29.12 00:30), SDK 0.19.0.
-- 28.12'de voucher optimizasyonu yapıldı (commit `82ba20a`), sunucu 12:59'da yeni kodla başladı. **Gerçek oturumla henüz denenmedi**; ilk sonuç 29.12 gecesi 01–06.
+- 28.12 voucher optimizasyonu (`82ba20a`) ilk gecesini geçti: 3 oturum tamam, 1 olmadı, +1,43 voucher, brüt çıkış 11,70 (miner 5,69 + ücret 4,17 + kilitli 1,83). Önceki gece 9,72 düşüşle +0,86. Ayarlar kalsın, geri dönüş gerekmedi.
 
 ## Yarım iş ve sıradaki adım
-1. 29.12 sabahı gece sonucunu oku, kullanıcıya kısa rapor ver. Bakılacaklar:
-   - Kaç oturum kesinleşti; oturum başına G_n ve voucher (beklenen ~0,76 / ~1,84 FLOP; eskiden ~0,3 / ~0,95).
-   - Logda "Geç onaylanan kanal bulundu ✓" çıktı mı ve o oturum kesinleşti mi (yeni kurtarma kodu işe yarıyor mu).
-   - Faucet talebi harcamadan sonra gitti mi, hibe kaç FLOP (beklenen: ödenenin 2 katı, en az 10). 10'dan büyük hibe henüz hiç görülmedi.
+1. 29.12 gece raporu Telegram'a yazıldı. Kalan kontroller (sonraki geceler):
+   - 24 turlu oturumda voucher ~0,69-0,70 çıktı (34-35 M G_n). Miner yavaşlarsa erken kapanıyor (2 tur, 0,04 voucher için 1,83 FLOP); tekrarlarsa incele.
+   - "Geç onaylanan kanal bulundu ✓" logu 29.12 gecesi yok; başarısız 1 oturumun nedeni bilinmiyor, kurtarma kodu hâlâ doğrulanmadı.
+   - Faucet talebi harcamadan sonra 03:21'de başladı, 07:22'de 240 denemede hibesiz bitti (kapasite dolu); motor 07:37'de yeniden istedi, 09:2x'te sürüyordu; hibe beklentisi ~11,4 (ödenen 5,69 x 2). 10'dan büyük hibe henüz hiç görülmedi.
    - Hibelerle birlikte bakiye 47,64'ün altına kalıcı iniyor mu. Yorumlarken brüt çıkışı ve hibeyi ayrı yaz.
 2. Kötüyse geri dönüş: `panel_ayarlar.json` içinde `KFA_TURNS=12`, `KFA_MAX_PER_SESSION=1`.
 3. Açık sorular: 28.12 05:51 turunu watchdog 6360 sn'de kapattı (2. oturum 11 turu bitirmişti; zaman sınırı artık daha uzun). Zincir o tur için +2 mint gösteriyor, panel 1 sayıyor: panelin "closed" saydığı oturum ödenmiş olabilir.
@@ -53,7 +53,7 @@ FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullan
 - **Panel + motor (harcamayı yapan budur):** `.venv\Scripts\python.exe flop_server.py`, PID 12220 (başlatıcı) ve 21224 (8787'yi dinleyen); yeniden başlatınca PID değişir. Zamanlanmış görev "FLOP Agent Server" oturum açılışında başlatır; "FLOP Panel Ac" paneli açar.
   Elle başlat: `Start-ScheduledTask 'FLOP Agent Server'`. Durdur: tepsi simgesi → "Sunucuyu Durdur". Yeniden başlat: `POST /api/restart` (kfa meşgulken reddeder).
 - **"FLOP gözetim (süresiz)"** (Claude zamanlanmış görevi, id `flop-3gun-gozetim`): 3 saatte bir, xx:17 civarı kendi oturumunda çalışır. Kontrol eder, gerekirse faucet ister, Kriptolia'yı birleştirir, "Geçmiş"e satır ekleyip commit eder. Elle harcama başlatmaz. Metni: `C:\Users\csamdereli\.claude\scheduled-tasks\flop-3gun-gozetim\SKILL.md`.
-- 29.12 06:33 gece raporu hatırlatması yeni flop oturumunda kuruluydu (tek sefer; uygulama kapanırsa silinir). 28.12 19:59'da bilgisayar yeniden başladı, hatırlatma büyük olasılıkla silindi (doğrulanmadı): raporu 29.12 sabahı elle yap. Eski oturuma bağlı zamanlayıcı yok. Eski sabah raporu zamanlayıcısı 24.12'de tek sefer çalıştı ve bitti.
+- 29.12 06:33 hatırlatması çalıştı, rapor yazıldı. Claude oturumuna bağlı başka zamanlayıcı yok.
 - Çakışma olmasın: elle harcama ya da faucet öncesi `/api/status` → `kfa_busy` false olmalı. kfa'yı panel dışından aynı anda çalıştırma.
 
 ## Dosyalar
@@ -80,6 +80,8 @@ FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullan
 - kfa testinde bilinen iki hata: "spend: pays the best miner until the budget is used" ve "skip: the kept list is shown..." (0.1.29; Windows dosya izni, saf upstream'de de var).
 
 ## Geçmiş
+- 29.12.2026 09:2x: Gözetim. Bakiye 35,94, çarpan 99,96x. Zincir voucher 160,25 / 123 mint, 118 settled (~71,7, 24 saatte 3); yeni oturum yok. 03:21 faucet talebi 07:22'de hibesiz bitti (240 deneme, kapasite dolu, ödeme yok); motor 07:37'de kendisi yeniden istedi, hâlâ sürüyor (kfa_busy), elle istenmedi. Son hibe 28.12 12:14. kfa 0.1.30 = upstream. Son 3 saatte WARN/ERROR yok. Yeni FLOP duyurusu yok; SDK 0.19.1 son sürüm.
+- 29.12.2026 06:3x: Gece raporu okundu, Telegram'a yazıldı. Ayar değişmedi.
 - 29.12.2026 06:2x: Gözetim. Bakiye 35,94, çarpan 99,96x. Zincir voucher 160,25 / 123 mint, 118 settled (~71,7, 24 saatte 3). 03:2x'ten beri yeni oturum yok. 03:21'de başlayan faucet talebi hâlâ sürüyor (en çok 240 dk, ~07:21'de biter); kfa_busy olduğu için yenisi istenmedi, sonuç sonraki gözetimde. kfa 0.1.30 = upstream. Son 3 saatte WARN/ERROR yok. FLOP duyurusu (@flop_labs, 28.12 18:59): yüksek ücret çarpanı henüz düzeltilmedi, üzerinde çalışıyorlar; aktif miner'ların son 3 günlük ağ ücreti iade edildi (yalnız miner'lar, bizi kapsamıyor). SDK 0.19.1 son sürüm.
 - 29.12.2026 03:2x: Gözetim. Bakiye 35,94 (gece başı 47,64; düşüş 11,70 < sınır 14), çarpan 99,96x. Yeni ayarların (24 tur) ve 0.1.30'un ilk gecesi: 01:02 turu 2 tamam + 1 olmadı (1,83 FLOP kilitli), 02:09 turu 1 tamam. 3 oturumda miner'a 5,69, ağ ücreti ~4,17, voucher ≈1,43 (24 turlu iki oturum 0,70 / 0,69; miner yavaşladığı için 2 turda kapanan 0,04). Panelin son 100 log satırında "Geç onaylanan kanal" yok; başarısızlığın nedeni bakılmadı. Zincir voucher 159,56 / 122 mint, 118 settled (~71,7, 24 saatte 4). Faucet 03:22'de elle istendi, not yazılırken sürüyordu (sonuç sonraki gözetimde). kfa 0.1.30 = upstream. SDK 0.19.1 hâlâ son sürüm, yeni FLOP duyurusu yok. WARN: 02:04 X zaman aşımı, 00:30 yeniden başlatma.
 - 29.12.2026 00:3x: Gözetim. Bakiye 47,64, çarpan 100x. Zincir voucher 158,82 / 120 mint, 115 settled (~69,8, 24 saatte 2). Kriptolia 0.1.30 (1218242) birleştirildi; test (scratchpad kopyasında) 292/294, kalan 2 hata bilinenler; sunucu 00:30'da yeniden başladı, sürüm doğrulandı. Faucet istenmedi (12:14 hibesinden sonra kesinleşme yok). FLOP SDK 0.19.1 çıktı (28.12; uyumluluk zorunluluğu yazmıyor), Kriptolia 0.19.0'a sabit olduğu için geçilmedi. Son 3 saatte WARN: 21:37 X okuma zaman aşımı.
