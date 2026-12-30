@@ -1,11 +1,11 @@
 # flop-agent — Devir Notları
 
-Son güncelleme: 30.12.2026 18:2x. Yeni oturum yalnız bunu okuyup devam eder. Eski ayrıntı ve tüm geçmiş: `DEVIR-ARSIV.md` (gerekmedikçe açma).
+Son güncelleme: 30.12.2026 21:2x. Yeni oturum yalnız bunu okuyup devam eder. Eski ayrıntı ve tüm geçmiş: `DEVIR-ARSIV.md` (gerekmedikçe açma).
 
 ## Amaç
 FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullanıcı, 28.12).
 
-## Şu anki durum (30.12 18:2x)
+## Şu anki durum (30.12 21:2x)
 - Gece: ilk tur 04:55'te bitti (2 oturum tamam, 1 kapanış doğrulanamadı). Bakiye 46,94 → 38,51 (brüt çıkış 8,44: miner 3,54 + ücret 3,13 + kilitli 1,77). İkinci tur (05:41, 1 oturum) 06:21'de ağ bağlantısı kopunca hata verdi; bakiye 35,63, oturumun sonucu belirsiz. Zincirdeki voucher 161,63 / 125 mint. Çarpan 100x. Motorun 06:31 faucet talebi 10:31'de hibesiz bitti (241 deneme, kapasite dolu); 12:21'de elle istenen talep 13:05'te 10 FLOP verdi → bakiye 45,63. Yeni kesinleşme olana dek yeniden isteme.
 - kfa çatalı 0.1.30 (Kriptolia `1218242`, 29.12 00:30), SDK 0.19.0.
 - 28.12 voucher optimizasyonu (`82ba20a`) ilk gecesini geçti: 3 oturum tamam, 1 olmadı, +1,43 voucher, brüt çıkış 11,70 (miner 5,69 + ücret 4,17 + kilitli 1,83). Önceki gece 9,72 düşüşle +0,86. Ayarlar kalsın, geri dönüş gerekmedi.
@@ -81,6 +81,7 @@ FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullan
 - kfa testinde bilinen iki hata: "spend: pays the best miner until the budget is used" ve "skip: the kept list is shown..." (0.1.29; Windows dosya izni, saf upstream'de de var).
 
 ## Geçmiş
+- 30.12.2026 21:2x: Gözetim. Bakiye 45,63, çarpan 100x. Zincir voucher 161,63 / 125 mint, 120 settled (~72,9, 24 saatte 2); yeni oturum yok. Faucet istenmedi (13:05 hibesinden sonra kesinleşme yok); motorun 18:29 periyodik denemesi 32 denemede kapasite dolu, ödeme yok. kfa 0.1.30 = upstream; SDK kurulu 0.19.0, npm 0.19.1. Son 3 saatte WARN/ERROR yok. Yeni FLOP duyurusu yok; issue 1884/1338'de 14:00'ten beri yeni yorum yok.
 - 30.12.2026 18:2x: Gözetim. Bakiye 45,63, çarpan 100x. Zincir voucher 161,63 / 125 mint, 120 settled (~72,9, 24 saatte 2); yeni oturum yok. Faucet istenmedi (13:05 hibesinden sonra kesinleşme yok). kfa 0.1.30 = upstream; SDK kurulu 0.19.0, npm 0.19.1. Son 3 saatte tek WARN: 17:39 X okuma zaman aşımı (@KriptoliaTR), 18:12'de düzeldi; 18:12 okuması 4 gönderi getirdi, panel listesinde @flop_labs gönderisi yok. Yeni FLOP duyurusu görülmedi; issue 1884/1338'de 14:30'dan beri yorum yok.
 - 30.12.2026 15:2x: Gözetim. Faucet 13:05'te 10 FLOP verdi (12:21 talebi) → bakiye 45,63, çarpan 100x. Zincir voucher 161,63, 120 settled (~72,9, 24 saatte 2); yeni oturum yok. Yeni faucet istenmedi (hibeden sonra kesinleşme yok). kfa 0.1.30 = upstream; SDK kurulu 0.19.0, npm 0.19.1. Son 3 saatte WARN/ERROR yok. Yeni FLOP duyurusu yok (panelin AI özeti bozuk, düşünme metni gösteriyor); issue 1884/1338'de yalnız miner yorumları. Bulgu: `last_faucet_ts` güncellenmedi (Bilinen hatalar).
 - 30.12.2026 12:2x: Gözetim. Bakiye 35,63, çarpan 100x. Zincir voucher 161,63 / 125 mint, 120 settled (~72,9, 24 saatte 2); yeni oturum yok. 06:31 faucet talebi 10:31'de hibesiz bitti (241 deneme, kapasite dolu, ödeme yok); 12:21'de elle yeniden istendi, not yazılırken sürüyordu. kfa 0.1.30 = upstream, SDK 0.19.1 son sürüm. Son 3 saatte WARN: 09:43 ve 10:19 X okuma zaman aşımı, 10:52'de düzeldi. Issue 1884'te yalnız miner yorumları, 1338'de yeni yorum yok. Yeni FLOP duyurusu yok.
