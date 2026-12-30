@@ -1,12 +1,12 @@
 # flop-agent — Devir Notları
 
-Son güncelleme: 30.12.2026 09:2x. Yeni oturum yalnız bunu okuyup devam eder. Eski ayrıntı ve tüm geçmiş: `DEVIR-ARSIV.md` (gerekmedikçe açma).
+Son güncelleme: 30.12.2026 12:2x. Yeni oturum yalnız bunu okuyup devam eder. Eski ayrıntı ve tüm geçmiş: `DEVIR-ARSIV.md` (gerekmedikçe açma).
 
 ## Amaç
 FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullanıcı, 28.12).
 
-## Şu anki durum (30.12 09:2x)
-- Gece: ilk tur 04:55'te bitti (2 oturum tamam, 1 kapanış doğrulanamadı). Bakiye 46,94 → 38,51 (brüt çıkış 8,44: miner 3,54 + ücret 3,13 + kilitli 1,77). İkinci tur (05:41, 1 oturum) 06:21'de ağ bağlantısı kopunca hata verdi; bakiye 35,63, oturumun sonucu belirsiz. Zincirdeki voucher 161,63 / 125 mint. Çarpan 100x. Motorun 06:31 faucet talebi 09:2x'te sürüyordu, hibe henüz gelmedi.
+## Şu anki durum (30.12 12:2x)
+- Gece: ilk tur 04:55'te bitti (2 oturum tamam, 1 kapanış doğrulanamadı). Bakiye 46,94 → 38,51 (brüt çıkış 8,44: miner 3,54 + ücret 3,13 + kilitli 1,77). İkinci tur (05:41, 1 oturum) 06:21'de ağ bağlantısı kopunca hata verdi; bakiye 35,63, oturumun sonucu belirsiz. Zincirdeki voucher 161,63 / 125 mint. Çarpan 100x. Motorun 06:31 faucet talebi 10:31'de hibesiz bitti (241 deneme, kapasite dolu); 12:21'de elle yeniden istendi, sonucu bekleniyor.
 - kfa çatalı 0.1.30 (Kriptolia `1218242`, 29.12 00:30), SDK 0.19.0.
 - 28.12 voucher optimizasyonu (`82ba20a`) ilk gecesini geçti: 3 oturum tamam, 1 olmadı, +1,43 voucher, brüt çıkış 11,70 (miner 5,69 + ücret 4,17 + kilitli 1,83). Önceki gece 9,72 düşüşle +0,86. Ayarlar kalsın, geri dönüş gerekmedi.
 
@@ -80,6 +80,7 @@ FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullan
 - kfa testinde bilinen iki hata: "spend: pays the best miner until the budget is used" ve "skip: the kept list is shown..." (0.1.29; Windows dosya izni, saf upstream'de de var).
 
 ## Geçmiş
+- 30.12.2026 12:2x: Gözetim. Bakiye 35,63, çarpan 100x. Zincir voucher 161,63 / 125 mint, 120 settled (~72,9, 24 saatte 2); yeni oturum yok. 06:31 faucet talebi 10:31'de hibesiz bitti (241 deneme, kapasite dolu, ödeme yok); 12:21'de elle yeniden istendi, not yazılırken sürüyordu. kfa 0.1.30 = upstream, SDK 0.19.1 son sürüm. Son 3 saatte WARN: 09:43 ve 10:19 X okuma zaman aşımı, 10:52'de düzeldi. Issue 1884'te yalnız miner yorumları, 1338'de yeni yorum yok. Yeni FLOP duyurusu yok.
 - 30.12.2026 09:2x: Gözetim. Bakiye 35,63 (gece başından brüt düşüş 11,31 < sınır 14), çarpan 100x. Zincir voucher 161,63 / 125 mint, 120 settled (~72,9, 24 saatte 2); 06:2x'ten beri yeni kesinleşme yok, 05:41 turu zincirde ek mint göstermiyor. Motorun 06:31 faucet talebi sürüyor (süreç canlı, kfa_busy), yenisi istenmedi; sonuç sonraki gözetimde. kfa 0.1.30 = upstream, SDK 0.19.1 son sürüm. Son 3 saatte WARN: 06:21 FLOP ağ bağlantısı koptu (spend), 09:07 X okuma zaman aşımı. Yeni FLOP duyurusu yok; issue 1884/1338'de birer yeni miner ilanı.
 - 30.12.2026 08:0x: Gece sonucu okundu. Bakiye 46,94 → 35,63 (brüt 11,31), +1,38 voucher; 2 tamam, 1 kapanış doğrulanamadı (1,77 kilitli). 05:41 turu 06:21'de FLOP ağ bağlantısı kopunca hata verdi, bakiye 2,88 düştü, sonucu belirsiz. 06:31'de motor faucet istedi, sürüyor (beklenti en az 10).
 - 30.12.2026 06:2x: Gözetim. Bakiye 38,51 (gece başı 46,94; düşüş 8,44 < sınır 14; süren turun çıkışı henüz yansımamış olabilir), çarpan 100x. Gece ilk turu 04:55'te bitti: 2 tamam, 1 oturumun kapanışı doğrulanamadı (24 tur işlendi, kapanış isteği zaman aşımı; 1,77 FLOP kilitli). Zincir voucher 161,63 / 125 mint (gece başından +1,38), 120 settled (~72,9, 24 saatte 2). Motorun 05:11 periyodik faucet denemesi 29 denemede kapasite dolu, ödeme yok. 05:41'de ikinci gece turu başladı (1 oturum), kfa_busy olduğu için faucet elle istenmedi; bitince sonraki gözetim istesin. kfa 0.1.30 = upstream, SDK 0.19.1 son sürüm. Son 3 saatte WARN: 04:54-04:55 X okuma zaman aşımı (iki hesap), 05:26'da düzeldi. Yeni FLOP duyurusu yok; issue 1884/1338'de yalnız miner yorumları.
