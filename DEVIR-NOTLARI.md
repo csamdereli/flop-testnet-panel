@@ -1,12 +1,12 @@
 # flop-agent — Devir Notları
 
-Son güncelleme: 30.12.2026 00:2x. Yeni oturum yalnız bunu okuyup devam eder. Eski ayrıntı ve tüm geçmiş: `DEVIR-ARSIV.md` (gerekmedikçe açma).
+Son güncelleme: 30.12.2026 03:2x. Yeni oturum yalnız bunu okuyup devam eder. Eski ayrıntı ve tüm geçmiş: `DEVIR-ARSIV.md` (gerekmedikçe açma).
 
 ## Amaç
 FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullanıcı, 28.12).
 
-## Şu anki durum (30.12 00:2x)
-- Bakiye 46,94 FLOP (18:21'de 11 FLOP hibe geldi). Zincirdeki voucher 160,25 / 123 mint. Çarpan 100x.
+## Şu anki durum (30.12 03:2x)
+- Gece harcaması 01:14'ten beri sürüyor (3 oturum, zaman sınırı ~06:12). Gece başı bakiye 46,94 FLOP; güncel bakiye harcama bitince belli olur. Zincirdeki voucher 160,94 / 124 mint. Çarpan 100x.
 - kfa çatalı 0.1.30 (Kriptolia `1218242`, 29.12 00:30), SDK 0.19.0.
 - 28.12 voucher optimizasyonu (`82ba20a`) ilk gecesini geçti: 3 oturum tamam, 1 olmadı, +1,43 voucher, brüt çıkış 11,70 (miner 5,69 + ücret 4,17 + kilitli 1,83). Önceki gece 9,72 düşüşle +0,86. Ayarlar kalsın, geri dönüş gerekmedi.
 
@@ -18,7 +18,7 @@ FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullan
    - Hibelerle birlikte bakiye 47,64'ün altına kalıcı iniyor mu. Yorumlarken brüt çıkışı ve hibeyi ayrı yaz.
 2. Kötüyse geri dönüş: `panel_ayarlar.json` içinde `KFA_TURNS=12`, `KFA_MAX_PER_SESSION=1`.
 3. Açık sorular: 28.12 05:51 turunu watchdog 6360 sn'de kapattı (2. oturum 11 turu bitirmişti; zaman sınırı artık daha uzun). Zincir o tur için +2 mint gösteriyor, panel 1 sayıyor: panelin "closed" saydığı oturum ödenmiş olabilir.
-4. 11 eski kanalda ~10,51 FLOP kilitli (kfa logu, 29.12 03:21). 100x'te iade ücreti (~1,39) tutardan yüksek olduğu için kfa iade etmiyor; çarpan düşünce geri alınır. "Sonraki tur geri alır" deme.
+4. 12 eski kanalda ~12,34 FLOP kilitli (kfa logu, 29.12 21:35). 100x'te iade ücreti (~1,39) tutardan yüksek olduğu için kfa iade etmiyor; çarpan düşünce geri alınır. "Sonraki tur geri alır" deme.
 5. Kriptolia 0.1.29 28.12 15:33'te kuruldu (kullanıcı onayı), **gerçek oturumla henüz denenmedi**; 29.12 gecesi ilk deneme. Yenilikler: işlem ömrü 32 blok, upstream'in kendi geç-onay takibi (bizimki `localPatientSubmitter` adıyla iç katman), dolu görünen miner'lar da aday, `--long-window` (kullanılmıyor). 29.12 00:30'da üstüne 0.1.30 kuruldu (yalnız `claim`: 502 veren ölü talep 30 dk yerine 5 dk'da bırakılır). Sorun çıkarsa: önce 0.1.30, sonra 0.1.29 commit'ini `git revert` et, kfa içinde `npm install --ignore-scripts`, `POST /api/restart`.
 
 ## Ayarlar ve sınırlar (`panel_ayarlar.json`, gitignore; değişince yeniden başlatma gerekmez)
@@ -80,6 +80,7 @@ FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullan
 - kfa testinde bilinen iki hata: "spend: pays the best miner until the budget is used" ve "skip: the kept list is shown..." (0.1.29; Windows dosya izni, saf upstream'de de var).
 
 ## Geçmiş
+- 30.12.2026 03:2x: Gözetim. Gece harcaması 01:14'te başladı (bütçe 6, 3 oturum), 03:21'de sürüyordu (süreç canlı, durum dosyaları yazılıyor). Panel bakiyesi gece başı değeri 46,94, çarpan 100x. 1 yeni oturum kesinleşti: zincir voucher 160,94 / 124 mint (+0,69), 119 settled (~72,3, 24 saatte 1). Faucet hakkı doğmuş görünüyor ama kfa_busy olduğu için istenmedi; harcama bitince motor istemezse sonraki gözetim ister. kfa 0.1.30 = upstream. Son 3 saatte tek WARN: 02:15 X okuma zaman aşımı. Yeni FLOP duyurusu yok; issue 1884 kapalı görünüyor, 1884/1338'de okunan son yorumlar miner/istemci yazışması.
 - 30.12.2026 00:2x: Gözetim. Bakiye 46,94, çarpan 100x. Zincir voucher 160,25 / 123 mint, 118 settled (~71,7, 24 saatte 3); yeni oturum yok. Faucet istenmedi (18:21 hibesinden sonra kesinleşme yok); motorun 21:31 periyodik denemesi aynı nedenle reddedildi. kfa 0.1.30 = upstream. Son 3 saatte tek WARN: 22:01 X okuma zaman aşımı. FLOP cli 0.15.0 çıktı (29.12, model kaydı komutları); SDK 0.19.1 son sürüm, kfa 0.19.0'da. Issue 1884/1338'de yalnız miner yorumları.
 - 30.12.2026 00:2x: Kriptolia'nın miner rehberi (29.12 22:50) incelendi: kiralık RTX A6000 ~12,4 dolar/gün, kazanç açıklanmıyor. Kullanıcı para vermeyecek, "bizim kartla olursa yapalım" dedi. Yerel RTX 5070 Ti 16 GB: 8B (23.774 MiB) ve 4B sığmaz, yalnız Qwen3-1.7B sığar (flop-labs/network 2164, yerel test; ağda iş aldığına dair kayıt yok). Ölçüm alt sınırı 16.000 MiB, kart 16.303. Hazır kurulum NVIDIA'da 8B kurar, 1.7B elle kurulum ister. Engel: kart sürekli miner'da kalmalı, YouTube işleriyle çakışır. Kullanıcı kararı (30.12): şimdilik kurulmayacak; YouTube GPU işlerine ara verilirse yeniden bakılır. Miner kurulursa agent kendi miner'ına ödeme yapmamalı (`kfa.mjs skip --add`).
 - 29.12.2026 21:2x: Gözetim. Faucet 11 FLOP verdi (15:21 talebi, 172+ deneme, 18:21 logu) → bakiye 46,94, çarpan 100x. Zincir voucher 160,25 / 123 mint, 118 settled (~71,7, 24 saatte 3); yeni oturum yok. Yeni faucet istenmedi (hibeden sonra kesinleşme yok). Son 3 saatte WARN/ERROR yok. kfa 0.1.30 = upstream. Yeni FLOP duyurusu yok; issue 1884/1338'de yalnız miner yorumları.
