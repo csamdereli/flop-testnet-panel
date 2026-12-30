@@ -1,12 +1,12 @@
 # flop-agent — Devir Notları
 
-Son güncelleme: 30.12.2026 12:2x. Yeni oturum yalnız bunu okuyup devam eder. Eski ayrıntı ve tüm geçmiş: `DEVIR-ARSIV.md` (gerekmedikçe açma).
+Son güncelleme: 30.12.2026 15:2x. Yeni oturum yalnız bunu okuyup devam eder. Eski ayrıntı ve tüm geçmiş: `DEVIR-ARSIV.md` (gerekmedikçe açma).
 
 ## Amaç
 FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullanıcı, 28.12).
 
-## Şu anki durum (30.12 12:2x)
-- Gece: ilk tur 04:55'te bitti (2 oturum tamam, 1 kapanış doğrulanamadı). Bakiye 46,94 → 38,51 (brüt çıkış 8,44: miner 3,54 + ücret 3,13 + kilitli 1,77). İkinci tur (05:41, 1 oturum) 06:21'de ağ bağlantısı kopunca hata verdi; bakiye 35,63, oturumun sonucu belirsiz. Zincirdeki voucher 161,63 / 125 mint. Çarpan 100x. Motorun 06:31 faucet talebi 10:31'de hibesiz bitti (241 deneme, kapasite dolu); 12:21'de elle yeniden istendi, sonucu bekleniyor.
+## Şu anki durum (30.12 15:2x)
+- Gece: ilk tur 04:55'te bitti (2 oturum tamam, 1 kapanış doğrulanamadı). Bakiye 46,94 → 38,51 (brüt çıkış 8,44: miner 3,54 + ücret 3,13 + kilitli 1,77). İkinci tur (05:41, 1 oturum) 06:21'de ağ bağlantısı kopunca hata verdi; bakiye 35,63, oturumun sonucu belirsiz. Zincirdeki voucher 161,63 / 125 mint. Çarpan 100x. Motorun 06:31 faucet talebi 10:31'de hibesiz bitti (241 deneme, kapasite dolu); 12:21'de elle istenen talep 13:05'te 10 FLOP verdi → bakiye 45,63. Yeni kesinleşme olana dek yeniden isteme.
 - kfa çatalı 0.1.30 (Kriptolia `1218242`, 29.12 00:30), SDK 0.19.0.
 - 28.12 voucher optimizasyonu (`82ba20a`) ilk gecesini geçti: 3 oturum tamam, 1 olmadı, +1,43 voucher, brüt çıkış 11,70 (miner 5,69 + ücret 4,17 + kilitli 1,83). Önceki gece 9,72 düşüşle +0,86. Ayarlar kalsın, geri dönüş gerekmedi.
 
@@ -74,12 +74,14 @@ FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullan
 - Hibe: son hibeden beri ödenenin 2 katı, en az 10; arada ≥0,425 FLOP kesinleşmiş ödeme gerekir; cüzdan başına günde 100 FLOP, IP başına 24 saatte 3 hibe (Kriptolia rehberi). Talep saatlerce sırada kalabilir.
 
 ## Bilinen hatalar
+- `last_faucet_ts` bazı hibelerde güncellenmiyor: `request_testnet_faucet` yalnız "Faucet kabul etti" metnini arıyor, sıradan gelen hibede kfa "Hibe cüzdana geldi" yazıyor (30.12 13:05; alan 29.12 18:21'de kaldı, bildirim de gitmedi). Son hibeyi logdan ve bu nottan doğrula. Düzeltilmedi.
 - Kanal onayı 120 sn'yi geçince SDK vazgeçiyordu: 25–28.12 arasındaki 8 başarısız oturumun tamamı. Kurtarma kodu eklendi, canlı oturumda doğrulanmadı.
 - `kfa claim` bazen EPERM ile kesiliyor (journal .tmp → .json, dosya kilidi). Motor yeniden dener ama hemen değil: 29.12 13:06 kesintisinden sonra 15:21'e kadar denememişti, gözetim elle istedi.
 - X okuma ara sıra zaman aşımına uğruyor; zararsız.
 - kfa testinde bilinen iki hata: "spend: pays the best miner until the budget is used" ve "skip: the kept list is shown..." (0.1.29; Windows dosya izni, saf upstream'de de var).
 
 ## Geçmiş
+- 30.12.2026 15:2x: Gözetim. Faucet 13:05'te 10 FLOP verdi (12:21 talebi) → bakiye 45,63, çarpan 100x. Zincir voucher 161,63, 120 settled (~72,9, 24 saatte 2); yeni oturum yok. Yeni faucet istenmedi (hibeden sonra kesinleşme yok). kfa 0.1.30 = upstream; SDK kurulu 0.19.0, npm 0.19.1. Son 3 saatte WARN/ERROR yok. Yeni FLOP duyurusu yok (panelin AI özeti bozuk, düşünme metni gösteriyor); issue 1884/1338'de yalnız miner yorumları. Bulgu: `last_faucet_ts` güncellenmedi (Bilinen hatalar).
 - 30.12.2026 12:2x: Gözetim. Bakiye 35,63, çarpan 100x. Zincir voucher 161,63 / 125 mint, 120 settled (~72,9, 24 saatte 2); yeni oturum yok. 06:31 faucet talebi 10:31'de hibesiz bitti (241 deneme, kapasite dolu, ödeme yok); 12:21'de elle yeniden istendi, not yazılırken sürüyordu. kfa 0.1.30 = upstream, SDK 0.19.1 son sürüm. Son 3 saatte WARN: 09:43 ve 10:19 X okuma zaman aşımı, 10:52'de düzeldi. Issue 1884'te yalnız miner yorumları, 1338'de yeni yorum yok. Yeni FLOP duyurusu yok.
 - 30.12.2026 09:2x: Gözetim. Bakiye 35,63 (gece başından brüt düşüş 11,31 < sınır 14), çarpan 100x. Zincir voucher 161,63 / 125 mint, 120 settled (~72,9, 24 saatte 2); 06:2x'ten beri yeni kesinleşme yok, 05:41 turu zincirde ek mint göstermiyor. Motorun 06:31 faucet talebi sürüyor (süreç canlı, kfa_busy), yenisi istenmedi; sonuç sonraki gözetimde. kfa 0.1.30 = upstream, SDK 0.19.1 son sürüm. Son 3 saatte WARN: 06:21 FLOP ağ bağlantısı koptu (spend), 09:07 X okuma zaman aşımı. Yeni FLOP duyurusu yok; issue 1884/1338'de birer yeni miner ilanı.
 - 30.12.2026 08:0x: Gece sonucu okundu. Bakiye 46,94 → 35,63 (brüt 11,31), +1,38 voucher; 2 tamam, 1 kapanış doğrulanamadı (1,77 kilitli). 05:41 turu 06:21'de FLOP ağ bağlantısı kopunca hata verdi, bakiye 2,88 düştü, sonucu belirsiz. 06:31'de motor faucet istedi, sürüyor (beklenti en az 10).
