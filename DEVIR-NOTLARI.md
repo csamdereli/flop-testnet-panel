@@ -1,12 +1,12 @@
 # flop-agent — Devir Notları
 
-Son güncelleme: 30.12.2026 03:2x. Yeni oturum yalnız bunu okuyup devam eder. Eski ayrıntı ve tüm geçmiş: `DEVIR-ARSIV.md` (gerekmedikçe açma).
+Son güncelleme: 30.12.2026 06:2x. Yeni oturum yalnız bunu okuyup devam eder. Eski ayrıntı ve tüm geçmiş: `DEVIR-ARSIV.md` (gerekmedikçe açma).
 
 ## Amaç
 FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullanıcı, 28.12).
 
-## Şu anki durum (30.12 03:2x)
-- Gece harcaması 01:14'ten beri sürüyor (3 oturum, zaman sınırı ~06:12). Gece başı bakiye 46,94 FLOP; güncel bakiye harcama bitince belli olur. Zincirdeki voucher 160,94 / 124 mint. Çarpan 100x.
+## Şu anki durum (30.12 06:2x)
+- Gece: ilk tur 04:55'te bitti (2 oturum tamam, 1 kapanış doğrulanamadı). Bakiye 46,94 → 38,51 (brüt çıkış 8,44: miner 3,54 + ücret 3,13 + kilitli 1,77). İkinci tur 05:41'de başladı (1 oturum), 06:21'de sürüyordu. Zincirdeki voucher 161,63 / 125 mint. Çarpan 100x. Faucet hakkı var, hibe henüz gelmedi.
 - kfa çatalı 0.1.30 (Kriptolia `1218242`, 29.12 00:30), SDK 0.19.0.
 - 28.12 voucher optimizasyonu (`82ba20a`) ilk gecesini geçti: 3 oturum tamam, 1 olmadı, +1,43 voucher, brüt çıkış 11,70 (miner 5,69 + ücret 4,17 + kilitli 1,83). Önceki gece 9,72 düşüşle +0,86. Ayarlar kalsın, geri dönüş gerekmedi.
 
@@ -80,6 +80,7 @@ FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullan
 - kfa testinde bilinen iki hata: "spend: pays the best miner until the budget is used" ve "skip: the kept list is shown..." (0.1.29; Windows dosya izni, saf upstream'de de var).
 
 ## Geçmiş
+- 30.12.2026 06:2x: Gözetim. Bakiye 38,51 (gece başı 46,94; düşüş 8,44 < sınır 14; süren turun çıkışı henüz yansımamış olabilir), çarpan 100x. Gece ilk turu 04:55'te bitti: 2 tamam, 1 oturumun kapanışı doğrulanamadı (24 tur işlendi, kapanış isteği zaman aşımı; 1,77 FLOP kilitli). Zincir voucher 161,63 / 125 mint (gece başından +1,38), 120 settled (~72,9, 24 saatte 2). Motorun 05:11 periyodik faucet denemesi 29 denemede kapasite dolu, ödeme yok. 05:41'de ikinci gece turu başladı (1 oturum), kfa_busy olduğu için faucet elle istenmedi; bitince sonraki gözetim istesin. kfa 0.1.30 = upstream, SDK 0.19.1 son sürüm. Son 3 saatte WARN: 04:54-04:55 X okuma zaman aşımı (iki hesap), 05:26'da düzeldi. Yeni FLOP duyurusu yok; issue 1884/1338'de yalnız miner yorumları.
 - 30.12.2026 03:2x: Gözetim. Gece harcaması 01:14'te başladı (bütçe 6, 3 oturum), 03:21'de sürüyordu (süreç canlı, durum dosyaları yazılıyor). Panel bakiyesi gece başı değeri 46,94, çarpan 100x. 1 yeni oturum kesinleşti: zincir voucher 160,94 / 124 mint (+0,69), 119 settled (~72,3, 24 saatte 1). Faucet hakkı doğmuş görünüyor ama kfa_busy olduğu için istenmedi; harcama bitince motor istemezse sonraki gözetim ister. kfa 0.1.30 = upstream. Son 3 saatte tek WARN: 02:15 X okuma zaman aşımı. Yeni FLOP duyurusu yok; issue 1884 kapalı görünüyor, 1884/1338'de okunan son yorumlar miner/istemci yazışması.
 - 30.12.2026 00:2x: Gözetim. Bakiye 46,94, çarpan 100x. Zincir voucher 160,25 / 123 mint, 118 settled (~71,7, 24 saatte 3); yeni oturum yok. Faucet istenmedi (18:21 hibesinden sonra kesinleşme yok); motorun 21:31 periyodik denemesi aynı nedenle reddedildi. kfa 0.1.30 = upstream. Son 3 saatte tek WARN: 22:01 X okuma zaman aşımı. FLOP cli 0.15.0 çıktı (29.12, model kaydı komutları); SDK 0.19.1 son sürüm, kfa 0.19.0'da. Issue 1884/1338'de yalnız miner yorumları.
 - 30.12.2026 00:2x: Kriptolia'nın miner rehberi (29.12 22:50) incelendi: kiralık RTX A6000 ~12,4 dolar/gün, kazanç açıklanmıyor. Kullanıcı para vermeyecek, "bizim kartla olursa yapalım" dedi. Yerel RTX 5070 Ti 16 GB: 8B (23.774 MiB) ve 4B sığmaz, yalnız Qwen3-1.7B sığar (flop-labs/network 2164, yerel test; ağda iş aldığına dair kayıt yok). Ölçüm alt sınırı 16.000 MiB, kart 16.303. Hazır kurulum NVIDIA'da 8B kurar, 1.7B elle kurulum ister. Engel: kart sürekli miner'da kalmalı, YouTube işleriyle çakışır. Kullanıcı kararı (30.12): şimdilik kurulmayacak; YouTube GPU işlerine ara verilirse yeniden bakılır. Miner kurulursa agent kendi miner'ına ödeme yapmamalı (`kfa.mjs skip --add`).
