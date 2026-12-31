@@ -775,14 +775,36 @@ def check_testnet_and_balance() -> dict:
 
     miner_ready = (KFA_DIR / "kfa.mjs").exists() and (KFA_DIR / "node_modules").exists()
     st = load_state()
+    parsed_bal = (extract_json_object(bal_out) or {}) if ok_bal else {}
+    ok_bal = "free" in parsed_bal   # yalnız gerçekten okunan bakiye "tamam" sayılır; yoksa last_balance eski kalır
     if ok_bal:
-        parsed_bal = extract_json_object(bal_out)
-        if parsed_bal and "free" in parsed_bal:
-            st["last_balance"] = str(parsed_bal["free"])
+        st["last_balance"] = str(parsed_bal["free"])
+        st["balance_alerted"] = False
     st["faucet_online"] = faucet_online
     st["proxy_online"] = miner_ready
     save_state(st)
     return {"balance_ok": ok_bal, "faucet_online": faucet_online, "proxy_online": miner_ready}
+
+
+def refresh_balance() -> bool:
+    """Bakiyeyi okur; okunamazsa bir kez daha dener, sonra (npm'de yenisi varsa) flop CLI'yi güncelleyip yeniden okur."""
+    if check_testnet_and_balance()["balance_ok"]:
+        return True
+    time.sleep(BALANCE_RETRY_SEC)
+    if check_testnet_and_balance()["balance_ok"]:
+        return True
+    return maybe_update_flop_cli() and check_testnet_and_balance()["balance_ok"]
+
+
+def alert_balance_unreadable() -> None:
+    """Bakiye okunamadığı için harcama başlatılmadı: kesinti başına bir kez haber verir."""
+    if load_state().get("balance_alerted"):
+        return
+    msg = "Bakiye okunamıyor; gece zarar sınırı ve rezerv hesaplanamadığı için harcama başlatılmadı. Okununca kendiliğinden sürer."
+    add_log(msg, "WARN")
+    send_windows_notification("FLOP: bakiye okunamıyor", msg)
+    send_telegram(f"⚠️ FLOP {msg}")
+    st = load_state(); st["balance_alerted"] = True; save_state(st)
 
 
 KFA_LOG_MARKERS = (
@@ -851,6 +873,11 @@ def request_testnet_faucet(retry_min: str | None = None) -> dict:
     save_state(st)
     ok, out = _run_kfa_once("claim", ["--retry-minutes", retry_min], timeout=int(retry_min) * 60 + 600)
     log_kfa_output("claim", out)
+    note_runtime_result(ok, out)
+    if not ok and runtime_incompat(out) and maybe_update_kfa_sdk() and "Faucet kabul etti" not in out:
+        ok, out = _run_kfa_once("claim", ["--retry-minutes", retry_min], timeout=int(retry_min) * 60 + 600)
+        log_kfa_output("claim", out)
+        note_runtime_result(ok, out)
     granted = ok and ("Faucet kabul etti" in out)
     if granted:
         st = load_state()
@@ -916,6 +943,62 @@ SDK_CHECK_INTERVAL_SEC = 30 * 60   # ağ/SDK uyumsuzluğunda npm'e en sık bu ar
 RUNTIME_INCOMPAT_MARKERS = ("Unsupported runtime spec version", "runtime sürümüne", "RUNTIME_INCOMPATIBLE")
 
 
+BALANCE_RETRY_SEC = 20
+
+
+def runtime_incompat(out: str) -> bool:
+    return any(m in out for m in RUNTIME_INCOMPAT_MARKERS)
+
+
+def note_runtime_result(ok: bool, out: str) -> None:
+    """Sürüm hatasını kurulu SDK sürümüyle not eder: FLOP yeni SDK'yı sonradan yayınlarsa kfa_job yine bakar."""
+    if runtime_incompat(out):
+        val = kfa_sdk_version()
+    elif ok:
+        val = ""
+    else:
+        return
+    st = load_state()
+    if st.get("sdk_incompat_version", "") != val:
+        st["sdk_incompat_version"] = val
+        save_state(st)
+
+
+def retry_sdk_update_if_needed() -> None:
+    """Son kfa işi sürüm hatası verdiyse ve SDK o zamandan beri değişmediyse npm'e yeniden bakar (en sık 30 dk'da bir)."""
+    bad = load_state().get("sdk_incompat_version", "")
+    if not bad or bad != kfa_sdk_version() or not INFERENCE_LOCK.acquire(blocking=False):
+        return
+    try:
+        maybe_update_kfa_sdk()
+    finally:
+        INFERENCE_LOCK.release()
+
+
+def maybe_update_flop_cli() -> bool:
+    """Bakiye okunamadığında: npm'de daha yeni @flop-labs/cli varsa kurar (en sık 30 dk'da bir bakar). Kurulduysa True."""
+    st = load_state()
+    now = int(time.time())
+    if now - int(st.get("last_cli_check_ts", 0) or 0) < SDK_CHECK_INTERVAL_SEC:
+        return False
+    st["last_cli_check_ts"] = now
+    save_state(st)
+    ok_ver, ver_out = run_flop_cli(["--version"], timeout=30)
+    m = re.search(r"\d+\.\d+\.\d+", ver_out) if ok_ver else None
+    local = m.group(0) if m else ""
+    try:
+        latest = requests.get("https://registry.npmjs.org/@flop-labs/cli/latest", timeout=20).json().get("version", "")
+        if not latest or (local and _ver_tuple(latest) <= _ver_tuple(local)):
+            add_log(f"Bakiye okunamadı; flop CLI zaten güncel (npm {latest or '?'}, kurulu {local or '?'}).", "WARN")
+            return False
+        add_log(f"Bakiye okunamadı; yeni flop CLI {latest} kuruluyor (kurulu {local or '?'}).", "WARN")
+        update_flop_cli()
+        return True
+    except Exception as exc:
+        add_log(f"flop CLI güncellenemedi: {str(exc)[:160]}", "WARN")
+        return False
+
+
 def _ver_tuple(v: str) -> tuple[int, ...]:
     return tuple(int(x) for x in re.findall(r"\d+", v.split("-")[0])[:3])
 
@@ -978,7 +1061,8 @@ def run_flop_inference(prompt: str = "", max_sessions: int | None = None) -> dic
         raise RuntimeError("Zaten devam eden bir kfa işlemi var.")
     try:
         cfg = get_cfg()
-        check_testnet_and_balance()
+        if not check_testnet_and_balance()["balance_ok"]:
+            raise RuntimeError("Bakiye okunamadı; rezerv hesaplanamadığı için harcama başlatılmadı.")
         bal_flop = parse_balance_float(load_state().get("last_balance", "0"))
         per = float(cfg["KFA_PER_SESSION"].replace(",", "."))
         max_per = float(cfg["KFA_MAX_PER_SESSION"].replace(",", "."))
@@ -1031,9 +1115,11 @@ def run_flop_inference(prompt: str = "", max_sessions: int | None = None) -> dic
         run_started = datetime.now(timezone.utc)
         ok, out = _run_kfa_once("spend", extra, timeout=sessions * max(30, turns * 4) * 60 + 600)
         log_kfa_output("spend", out)
-        if not ok and any(m in out for m in RUNTIME_INCOMPAT_MARKERS) and maybe_update_kfa_sdk():
+        note_runtime_result(ok, out)
+        if not ok and runtime_incompat(out) and maybe_update_kfa_sdk():
             ok, out = _run_kfa_once("spend", extra, timeout=sessions * max(30, turns * 4) * 60 + 600)
             log_kfa_output("spend", out)
+            note_runtime_result(ok, out)
         warn_low_compute(out, cfg.get("WALLET_ADDRESS", ""), run_started)
         m = re.search(r"Özet: (\d+) oturum tamam, (\d+) olmadı\. Harcanan: ([0-9.]+) FLOP", out)
         done = int(m.group(1)) if m else 0
@@ -1185,7 +1271,8 @@ def kfa_job() -> None:
     try:
         cfg = get_cfg()
         per = clamp_num(cfg["KFA_PER_SESSION"], 0.1, 10, 0.8)
-        check_testnet_and_balance()
+        retry_sdk_update_if_needed()
+        refresh_balance()
         refresh_fee_multiplier()
         now = int(time.time())
         st = load_state()
@@ -1205,6 +1292,11 @@ def kfa_job() -> None:
             if not reason:
                 claim_if_due()
                 return
+            # Donuk bakiyeyle zarar sınırı işlemez: taze okuma yoksa bu tur harcama yok.
+            if not refresh_balance():
+                alert_balance_unreadable()
+                return
+            bal = parse_balance_float(load_state().get("last_balance", "0"))
             # Gecelik zarar sınırı: gece/ucuz-çarpan harcamaları günün ilk denemesindeki bakiyeden en çok N FLOP düşürebilir.
             limit = clamp_num(cfg.get("NIGHT_LOSS_LIMIT", "6"), 0.5, 50, 6)
             day = datetime.now().strftime("%Y-%m-%d")
