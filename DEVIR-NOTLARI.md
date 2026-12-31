@@ -1,11 +1,13 @@
 # flop-agent — Devir Notları
 
-Son güncelleme: 31.12.2026 00:2x. Yeni oturum yalnız bunu okuyup devam eder. Eski ayrıntı ve tüm geçmiş: `DEVIR-ARSIV.md` (gerekmedikçe açma).
+Son güncelleme: 31.12.2026 03:2x. Yeni oturum yalnız bunu okuyup devam eder. Eski ayrıntı ve tüm geçmiş: `DEVIR-ARSIV.md` (gerekmedikçe açma).
 
 ## Amaç
 FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullanıcı, 28.12).
 
-## Şu anki durum (31.12 00:2x)
+## Şu anki durum (31.12 03:2x)
+- 31.12 gecesi sürüyor: ilk harcayan tur (02:05-02:57) 0 tamam, 2 olmadı; bakiye 45,63 → 40,39 (ücret ~2,09 + kilitli 3,16), voucher yok. İki miner da (m4.gridnode-ops.net 5 tur, m05.flopmesh.com 10 tur sonra) 404 "unknown channel" verdi. 03:07'de 1 oturumluk yeni tur başladı, sonucu sonraki gözetimde.
+- Aşağıdaki madde 30.12 gecesidir.
 - Gece: ilk tur 04:55'te bitti (2 oturum tamam, 1 kapanış doğrulanamadı). Bakiye 46,94 → 38,51 (brüt çıkış 8,44: miner 3,54 + ücret 3,13 + kilitli 1,77). İkinci tur (05:41, 1 oturum) 06:21'de ağ bağlantısı kopunca hata verdi; bakiye 35,63, oturumun sonucu belirsiz. Zincirdeki voucher 161,63 / 125 mint. Çarpan 100x. Motorun 06:31 faucet talebi 10:31'de hibesiz bitti (241 deneme, kapasite dolu); 12:21'de elle istenen talep 13:05'te 10 FLOP verdi → bakiye 45,63. Yeni kesinleşme olana dek yeniden isteme.
 - kfa çatalı 0.1.30 (Kriptolia `1218242`, 29.12 00:30), SDK 0.19.0.
 - 28.12 voucher optimizasyonu (`82ba20a`) ilk gecesini geçti: 3 oturum tamam, 1 olmadı, +1,43 voucher, brüt çıkış 11,70 (miner 5,69 + ücret 4,17 + kilitli 1,83). Önceki gece 9,72 düşüşle +0,86. Ayarlar kalsın, geri dönüş gerekmedi.
@@ -18,7 +20,7 @@ FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullan
    - Hibelerle birlikte bakiye 47,64'ün altına kalıcı iniyor mu. Yorumlarken brüt çıkışı ve hibeyi ayrı yaz.
 2. Kötüyse geri dönüş: `panel_ayarlar.json` içinde `KFA_TURNS=12`, `KFA_MAX_PER_SESSION=1`.
 3. Açık sorular: 28.12 05:51 turunu watchdog 6360 sn'de kapattı (2. oturum 11 turu bitirmişti; zaman sınırı artık daha uzun). Zincir o tur için +2 mint gösteriyor, panel 1 sayıyor: panelin "closed" saydığı oturum ödenmiş olabilir.
-4. 12 eski kanalda ~12,34 FLOP kilitli (kfa logu, 29.12 21:35). 100x'te iade ücreti (~1,39) tutardan yüksek olduğu için kfa iade etmiyor; çarpan düşünce geri alınır. "Sonraki tur geri alır" deme.
+4. 14 eski kanalda 15,94 FLOP kilitli (kfa logu, 31.12 01:51); 02:57 turunda 2 kanalda 3,16 daha kilitlendi. 100x'te iade ücreti (~1,39) tutardan yüksek olduğu için kfa iade etmiyor; çarpan düşünce geri alınır. "Sonraki tur geri alır" deme.
 5. Kriptolia 0.1.29 28.12 15:33'te kuruldu (kullanıcı onayı), **gerçek oturumla henüz denenmedi**; 29.12 gecesi ilk deneme. Yenilikler: işlem ömrü 32 blok, upstream'in kendi geç-onay takibi (bizimki `localPatientSubmitter` adıyla iç katman), dolu görünen miner'lar da aday, `--long-window` (kullanılmıyor). 29.12 00:30'da üstüne 0.1.30 kuruldu (yalnız `claim`: 502 veren ölü talep 30 dk yerine 5 dk'da bırakılır). Sorun çıkarsa: önce 0.1.30, sonra 0.1.29 commit'ini `git revert` et, kfa içinde `npm install --ignore-scripts`, `POST /api/restart`.
 
 ## Ayarlar ve sınırlar (`panel_ayarlar.json`, gitignore; değişince yeniden başlatma gerekmez)
@@ -81,6 +83,7 @@ FLOP testnet'te **bakiye erimeden olabildiğince çok voucher** toplamak (kullan
 - kfa testinde bilinen iki hata: "spend: pays the best miner until the budget is used" ve "skip: the kept list is shown..." (0.1.29; Windows dosya izni, saf upstream'de de var).
 
 ## Geçmiş
+- 31.12.2026 03:2x: Gözetim. Bakiye 40,39 (gece başı 45,63; düşüş 5,24 < sınır 14; süren turun çıkışı henüz yansımamış olabilir), çarpan 100x. Zincir voucher 161,63 / 125 mint, 120 settled (~72,9, 24 saatte 0). Gece: 01:01 ve 01:34 denemelerinde oturum açılmadı (harcama 0); 02:05 turunda 2 oturum da miner'ın 404 "unknown channel" cevabıyla yarım kaldı (3,16 kilitli); 03:07'de yeni tur başladı (kfa_busy). Faucet istenmedi (hibeden sonra kesinleşme yok, kfa meşgul); 00:31 periyodik denemesi 31 denemede kapasite dolu. kfa 0.1.30 = upstream; SDK kurulu 0.19.0, npm 0.19.1. Son 3 saatte WARN/ERROR yok. Yeni @flop_labs duyurusu yok; issue 1884'te yalnız bir miner yorumu, 1338'de yeni yorum yok.
 - 31.12.2026 00:2x: Gözetim. Bakiye 45,63, çarpan 100x. Zincir voucher 161,63 / 125 mint, 120 settled (~72,9, 24 saatte 2); yeni oturum yok. Faucet istenmedi (13:05 hibesinden sonra kesinleşme yok). Kriptolia (X, 30.12 23:51): faucet yeniden dolduruldu, 82 bin → 75 milyon FLOP; 23:00-23:46 arası 3.000 cüzdana hibe gitmiş (kendi beyanı, zincirden doğrulanmadı). Gece harcaması kesinleşince faucet istemek için iyi zaman. kfa 0.1.30 = upstream; SDK kurulu 0.19.0, npm 0.19.1. Son 3 saatte WARN/ERROR yok. Yeni @flop_labs duyurusu yok; issue 1884/1338'de yeni yorum yok.
 - 30.12.2026 21:2x: Gözetim. Bakiye 45,63, çarpan 100x. Zincir voucher 161,63 / 125 mint, 120 settled (~72,9, 24 saatte 2); yeni oturum yok. Faucet istenmedi (13:05 hibesinden sonra kesinleşme yok); motorun 18:29 periyodik denemesi 32 denemede kapasite dolu, ödeme yok. kfa 0.1.30 = upstream; SDK kurulu 0.19.0, npm 0.19.1. Son 3 saatte WARN/ERROR yok. Yeni FLOP duyurusu yok; issue 1884/1338'de 14:00'ten beri yeni yorum yok.
 - 30.12.2026 18:2x: Gözetim. Bakiye 45,63, çarpan 100x. Zincir voucher 161,63 / 125 mint, 120 settled (~72,9, 24 saatte 2); yeni oturum yok. Faucet istenmedi (13:05 hibesinden sonra kesinleşme yok). kfa 0.1.30 = upstream; SDK kurulu 0.19.0, npm 0.19.1. Son 3 saatte tek WARN: 17:39 X okuma zaman aşımı (@KriptoliaTR), 18:12'de düzeldi; 18:12 okuması 4 gönderi getirdi, panel listesinde @flop_labs gönderisi yok. Yeni FLOP duyurusu görülmedi; issue 1884/1338'de 14:30'dan beri yorum yok.
